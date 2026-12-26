@@ -186,9 +186,9 @@ export function PlayerSeat({
       <div className="min-w-0">
         <p className="truncate text-xs font-black sm:text-sm">
           {player.name}
-          {player.id === youId ? " · vos" : ""}
+          {player.id === youId ? " · vos" : player.isBot ? " · bot" : ""}
         </p>
-        {player.connected ? null : (
+        {player.connected || player.isBot ? null : (
           <p className="text-[10px] text-white/70">reconectando</p>
         )}
         {active ? (

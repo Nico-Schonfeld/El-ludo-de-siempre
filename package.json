@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "concurrently -n web,game \"next start\" \"tsx server/index.ts\"",
     "lint": "eslint",
-    "test": "tsx --test src/lib/ludo/engine.test.ts"
+    "test": "tsx --test src/lib/ludo/engine.test.ts src/lib/ludo/bot.test.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.10.0",

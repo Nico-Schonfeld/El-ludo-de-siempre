@@ -4,6 +4,8 @@ export type Color = (typeof COLORS)[number];
 
 export type RoomPhase = "lobby" | "playing" | "finished";
 
+export type RoomMode = "friends" | "bot";
+
 export type GameRules = {
   extraTurnOnSix: boolean;
   extraTurnOnCapture: boolean;
@@ -24,6 +26,7 @@ export type PlayerState = {
   color: Color;
   connected: boolean;
   tokens: TokenState[];
+  isBot?: boolean;
 };
 
 export type CapturedToken = {
@@ -116,6 +119,7 @@ export type RoomState = {
   code: string;
   hostId: string;
   phase: RoomPhase;
+  mode: RoomMode;
   rules: GameRules;
   boardTheme: string;
   players: PlayerState[];

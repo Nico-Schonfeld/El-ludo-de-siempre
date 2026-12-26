@@ -233,6 +233,96 @@
     #0b1c3d;
 }
 
+@media (display-mode: standalone) {
+  .home-menu {
+    padding-top: max(2.15rem, calc(env(safe-area-inset-top) + 1.25rem));
+  }
+}
+
+.home-title {
+  font-family: var(--font-fredoka), var(--font-nunito), sans-serif;
+  font-size: clamp(1.85rem, 8.4vw, 2.55rem);
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: 0.01em;
+  color: #ffd24a;
+  -webkit-text-stroke: 1.2px #6b3206;
+  paint-order: stroke fill;
+  text-shadow:
+    0 1px 0 #fff3b0,
+    0 3px 0 #8a4508,
+    0 7px 12px rgba(0, 0, 0, 0.32);
+}
+
+.home-subtitle {
+  margin-top: 0.28rem;
+  font-size: 0.82rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: rgba(255, 255, 255, 0.88);
+}
+
+.home-hero {
+  animation: home-hero-float 4.6s ease-in-out infinite;
+}
+
+.home-play-btn {
+  transition:
+    transform 140ms ease,
+    box-shadow 140ms ease,
+    filter 140ms ease;
+}
+
+.home-play-btn:active:not(:disabled) {
+  transform: translateY(3px);
+  filter: brightness(1.04);
+}
+
+.home-rise {
+  animation: home-rise 420ms ease-out both;
+}
+
+.home-rise-delay-1 {
+  animation-delay: 60ms;
+}
+
+.home-rise-delay-2 {
+  animation-delay: 120ms;
+}
+
+.home-rise-delay-3 {
+  animation-delay: 180ms;
+}
+
+.home-rise-delay-4 {
+  animation-delay: 240ms;
+}
+
+.home-rise-delay-5 {
+  animation-delay: 300ms;
+}
+
+@keyframes home-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes home-hero-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
 .token-hop {
   animation: token-hop 190ms ease-out;
 }
@@ -807,11 +897,14 @@
   .game-modal,
   .win-emoji,
   .trophy-token,
-  .token-arrow {
+  .token-arrow,
+  .home-hero,
+  .home-rise {
     animation-duration: 0.01ms !important;
   }
 
-  .board-camera {
+  .board-camera,
+  .home-play-btn {
     transition: none;
   }
 }

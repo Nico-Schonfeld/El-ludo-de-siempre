@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { FaGlobe, FaUserFriends } from "react-icons/fa";
+import { FaGlobe, FaRobot, FaUserFriends } from "react-icons/fa";
 import { HiChevronLeft, HiShare } from "react-icons/hi2";
 import { Button } from "@/components/ui/button";
 import { useGame } from "@/components/ludo/game-provider";
@@ -20,7 +20,7 @@ import {
   type PlayerProfile,
 } from "@/lib/profile";
 import { InstallAppButton } from "@/components/install-app-button";
-import { SITE_NAME } from "@/lib/site";
+import { GAME_VERSION, SITE_NAME } from "@/lib/site";
 import { AvatarBadge } from "./avatar-badge";
 import { BoardCarousel } from "./board-carousel";
 import { PlayTable } from "./play-table";
@@ -136,6 +136,23 @@ export function GameApp({
     router.push(`/sala/${result.code}`);
   }
 
+  async function createBotGame() {
+    if (!profile) return;
+    setBusy(true);
+    const result = await socket.createBotGame({
+      ...profile,
+      name: sanitizeName(profile.name) || "Jugador",
+    });
+    setBusy(false);
+    if (!result.ok || !result.code) {
+      socket.setError(result.error ?? "No se pudo empezar la partida contra el bot.");
+      return;
+    }
+    leftRoomCode.current = null;
+    saveLastRoom(result.code);
+    router.push(`/sala/${result.code}`);
+  }
+
   async function joinRoom() {
     if (!profile) return;
     const code = joinCode.trim().toUpperCase();
@@ -181,7 +198,12 @@ export function GameApp({
   if (room && room.phase !== "lobby") {
     return (
       <PlayTable
-        room={{ ...room, messages: room.messages ?? [], boardTheme: room.boardTheme ?? "classic" }}
+        room={{
+          ...room,
+          mode: room.mode ?? "friends",
+          messages: room.messages ?? [],
+          boardTheme: room.boardTheme ?? "classic",
+        }}
         youId={profile.playerId}
         youAreHost={room.hostId === profile.playerId}
         onRoll={() => void socket.roll(profile.playerId)}
@@ -223,9 +245,9 @@ export function GameApp({
   }
 
   return (
-    <main className="home-menu min-h-dvh px-4 py-4 pt-[max(0.9rem,env(safe-area-inset-top))] pb-[max(0.9rem,env(safe-area-inset-bottom))] text-white sm:px-6">
-      <div className="mx-auto flex w-full max-w-md flex-col gap-4">
-        <header className="flex items-center justify-between gap-3">
+    <main className="home-menu flex min-h-dvh flex-col px-4 pt-[max(1.35rem,calc(env(safe-area-inset-top)+0.95rem))] pb-[max(0.7rem,env(safe-area-inset-bottom))] text-white sm:px-6">
+      <div className="mx-auto flex w-full max-w-md flex-1 flex-col gap-3">
+        <header className="home-rise flex items-center justify-between gap-3">
           {room || homeView === "friends" ? (
             <button
               type="button"
@@ -240,16 +262,16 @@ export function GameApp({
                 setHomeView("menu");
                 socket.setError(null);
               }}
-              className="grid size-11 place-items-center rounded-2xl bg-[#1aa7c9] text-white shadow-lg"
+              className="grid size-10 place-items-center rounded-2xl bg-[#1aa7c9] text-white shadow-lg"
               aria-label="Volver"
             >
-              <HiChevronLeft className="size-7" />
+              <HiChevronLeft className="size-6" />
             </button>
           ) : (
             <button
               type="button"
               onClick={() => setProfileOpen(true)}
-              className="flex min-w-0 items-center gap-2 rounded-2xl bg-white/10 px-2 py-1.5 ring-1 ring-white/10"
+              className="flex min-w-0 items-center gap-2 rounded-2xl bg-white/10 px-2 py-1 ring-1 ring-white/10"
             >
               <AvatarBadge avatarId={profile.avatarId} size="sm" />
               <span className="min-w-0 text-left">
@@ -274,12 +296,14 @@ export function GameApp({
         {!room && homeView === "menu" ? (
           <HomeMenu
             lastRoom={lastRoom}
-            version={version}
+            busy={busy}
+            connected={socket.connected}
             onFriends={() => {
               setHomeView("friends");
               setFriendsTab("invite");
               socket.setError(null);
             }}
+            onBot={() => void createBotGame()}
             onResume={(code) => router.push(`/sala/${code}`)}
           />
         ) : null}
@@ -314,6 +338,10 @@ export function GameApp({
         ) : null}
       </div>
 
+      <p className="home-version mx-auto mt-auto w-full max-w-md pt-3 text-center text-[10px] font-semibold tracking-[0.16em] text-white/45 uppercase">
+        Versión {version ?? GAME_VERSION}
+      </p>
+
       {profileOpen ? (
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 px-4">
           <ProfileEditor
@@ -329,54 +357,51 @@ export function GameApp({
 
 function HomeMenu({
   lastRoom,
-  version,
+  busy,
+  connected,
   onFriends,
+  onBot,
   onResume,
 }: {
   lastRoom: string | null;
-  version?: string;
+  busy: boolean;
+  connected: boolean;
   onFriends: () => void;
+  onBot: () => void;
   onResume: (code: string) => void;
 }) {
   return (
-    <section className="flex flex-col items-center gap-5 pt-2">
-      <div className="text-center">
-        <p className="text-xs font-black tracking-[0.28em] text-[#ffd36a] uppercase">
-          Juego de mesa
-        </p>
-        <h1 className="mt-1 text-4xl font-black tracking-tight text-white drop-shadow-[0_6px_0_rgba(0,0,0,0.25)] sm:text-5xl">
-          {SITE_NAME}
-        </h1>
-        {version ? (
-          <p className="mt-2 text-xs font-bold tracking-[0.18em] text-white/55 uppercase">
-            Versión {version}
-          </p>
-        ) : null}
+    <section className="flex flex-col items-center gap-3 pt-1">
+      <div className="home-rise home-rise-delay-1 text-center">
+        <h1 className="home-title">{SITE_NAME}</h1>
+        <p className="home-subtitle">Jugá online con amigos</p>
       </div>
 
-      <div className="relative w-full overflow-hidden rounded-[28px] shadow-[0_18px_40px_rgba(0,0,0,0.35)] ring-2 ring-white/10">
-        <Image
-          src="/home-hero.jpg"
-          alt="Tablero de El ludo de siempre con fichas y un dado"
-          width={1280}
-          height={720}
-          className="h-auto w-full object-cover"
-          preload
-        />
+      <div className="home-rise home-rise-delay-2 w-full">
+        <div className="home-hero relative overflow-hidden rounded-[22px] shadow-[0_14px_28px_rgba(0,0,0,0.32)] ring-2 ring-white/10">
+          <Image
+            src="/home-hero.jpg"
+            alt="Tablero de El ludo de siempre con fichas y un dado"
+            width={1280}
+            height={720}
+            className="h-auto w-full object-cover"
+            preload
+          />
+        </div>
       </div>
 
-      <div className="grid w-full gap-3">
+      <div className="grid w-full gap-2">
         <button
           type="button"
           onClick={onFriends}
-          className="flex h-[5.4rem] items-center gap-4 rounded-[24px] bg-gradient-to-br from-[#3dcf6a] to-[#1f9a45] px-4 text-left shadow-[0_10px_0_#147233]"
+          className="home-play-btn home-rise home-rise-delay-3 flex h-[3.55rem] items-center gap-3 rounded-[18px] bg-gradient-to-br from-[#3dcf6a] to-[#1f9a45] px-3 text-left shadow-[0_5px_0_#147233]"
         >
-          <span className="grid size-14 place-items-center rounded-2xl bg-white/20">
-            <FaUserFriends className="size-7" />
+          <span className="grid size-10 place-items-center rounded-xl bg-white/20">
+            <FaUserFriends className="size-5" />
           </span>
-          <span>
-            <span className="block text-xl font-black">Jugar con amigos</span>
-            <span className="block text-sm font-semibold text-white/85">
+          <span className="min-w-0">
+            <span className="block text-[15px] leading-tight font-black">Jugar con amigos</span>
+            <span className="block truncate text-[11px] font-semibold text-white/85">
               Creá una sala o unite con una clave
             </span>
           </span>
@@ -384,15 +409,32 @@ function HomeMenu({
 
         <button
           type="button"
-          disabled
-          className="flex h-[5.4rem] items-center gap-4 rounded-[24px] bg-gradient-to-br from-[#f0b429] to-[#d0892b] px-4 text-left opacity-70 shadow-[0_10px_0_#9a6418]"
+          disabled={!connected || busy}
+          onClick={onBot}
+          className="home-play-btn home-rise home-rise-delay-4 flex h-[3.55rem] items-center gap-3 rounded-[18px] bg-gradient-to-br from-[#5b8def] to-[#2f5fbf] px-3 text-left shadow-[0_5px_0_#1d3f86] disabled:opacity-70"
         >
-          <span className="grid size-14 place-items-center rounded-2xl bg-white/20">
-            <FaGlobe className="size-7" />
+          <span className="grid size-10 place-items-center rounded-xl bg-white/20">
+            <FaRobot className="size-5" />
           </span>
-          <span>
-            <span className="block text-xl font-black">Multijugador</span>
-            <span className="mt-1 inline-block rounded-full bg-black/25 px-2 py-0.5 text-xs font-black tracking-wide uppercase">
+          <span className="min-w-0">
+            <span className="block text-[15px] leading-tight font-black">Jugar contra un Bot</span>
+            <span className="block truncate text-[11px] font-semibold text-white/85">
+              Partida rápida 1 vs 1, sin esperar a nadie
+            </span>
+          </span>
+        </button>
+
+        <button
+          type="button"
+          disabled
+          className="home-play-btn home-rise home-rise-delay-5 flex h-[3.55rem] items-center gap-3 rounded-[18px] bg-gradient-to-br from-[#f0b429] to-[#d0892b] px-3 text-left opacity-70 shadow-[0_5px_0_#9a6418]"
+        >
+          <span className="grid size-10 place-items-center rounded-xl bg-white/20">
+            <FaGlobe className="size-5" />
+          </span>
+          <span className="min-w-0">
+            <span className="block text-[15px] leading-tight font-black">Multijugador</span>
+            <span className="mt-0.5 inline-block rounded-full bg-black/25 px-2 py-0.5 text-[10px] font-black tracking-wide uppercase">
               Próximamente
             </span>
           </span>
@@ -403,14 +445,16 @@ function HomeMenu({
         <Button
           size="lg"
           variant="outline"
-          className="h-12 w-full rounded-2xl border-white/20 bg-white/10 text-base text-white hover:bg-white/15 hover:text-white"
+          className="home-rise home-rise-delay-5 h-10 w-full rounded-2xl border-white/20 bg-white/10 text-sm text-white hover:bg-white/15 hover:text-white"
           onClick={() => onResume(lastRoom)}
         >
           Volver a {lastRoom}
         </Button>
       ) : null}
 
-      <InstallAppButton />
+      <div className="home-rise home-rise-delay-5 w-full">
+        <InstallAppButton />
+      </div>
     </section>
   );
 }

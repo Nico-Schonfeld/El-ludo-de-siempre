@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Nunito } from "next/font/google";
+import { Fredoka, Nunito } from "next/font/google";
 import { GameProvider } from "@/components/ludo/game-provider";
 import { PwaRegister } from "@/components/pwa-register";
 import {
@@ -14,6 +14,13 @@ import "./globals.css";
 const nunito = Nunito({
   variable: "--font-nunito",
   subsets: ["latin"],
+  display: "swap",
+});
+
+const fredoka = Fredoka({
+  variable: "--font-fredoka",
+  subsets: ["latin"],
+  weight: "700",
   display: "swap",
 });
 
@@ -89,7 +96,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="es" className={`${nunito.variable} h-full antialiased`}>
+    <html lang="es" className={`${nunito.variable} ${fredoka.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col">
         <GameProvider>{children}</GameProvider>
         <PwaRegister />

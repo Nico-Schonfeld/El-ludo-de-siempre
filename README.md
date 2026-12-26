@@ -1,12 +1,12 @@
 # El ludo de siempre
 
-Juego de Ludo online para 2 a 4 personas. No hace falta registrarse: creás una sala, compartís la clave de 4 caracteres y jugás en vivo desde el celular o la computadora.
+Juego de Ludo online. Podés jugar con amigos en una sala de 2 a 4 personas, o una partida rápida 1 vs 1 contra un bot. No hace falta registrarse.
 
 ## Cómo jugar
 
 1. Elegí nombre y avatar.
-2. Creá una sala o entrá con la clave que te pasaron.
-3. El anfitrión puede cambiar las reglas y el tablero antes de empezar.
+2. Entrá a **Jugar con amigos** para crear una sala o unirte con una clave, o a **Jugar contra un Bot** para una partida solo.
+3. En las salas con amigos, el anfitrión puede cambiar las reglas y el tablero antes de empezar.
 4. Tirá el dado, mové una ficha y llevá las 4 a la meta.
 
 Gana quien llega primero con las 4 fichas al centro del tablero.
@@ -36,6 +36,7 @@ El anfitrión las prende o apaga en el lobby. Por defecto vienen así:
 ## Qué incluye
 
 - Salas en vivo con clave de 4 caracteres y enlace para invitar
+- Partida 1 vs 1 contra un bot, para jugar solo y rápido
 - Nombre y avatar personalizables
 - Reconexión si recargás la página
 - Chat, emojis y cargadas durante la partida

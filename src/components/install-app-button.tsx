@@ -72,7 +72,7 @@ export function InstallAppButton() {
               setInstallEvent(null);
             });
         }}
-        className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-white/10 text-sm font-black text-white ring-1 ring-white/15 hover:bg-white/15"
+        className="flex h-10 w-full items-center justify-center gap-2 rounded-2xl bg-white/10 text-sm font-black text-white ring-1 ring-white/15 hover:bg-white/15"
       >
         <HiArrowDownTray className="size-5" />
         Instalar en el dispositivo

@@ -11,6 +11,15 @@ import {
 } from "../src/lib/ludo/chat";
 import { attachBanter } from "../src/lib/ludo/banter";
 import {
+  BOT_AVATAR_ID,
+  BOT_BLOW_MS,
+  BOT_MOVE_MS,
+  BOT_NAME,
+  BOT_PLAYER_ID_PREFIX,
+  BOT_ROLL_MS,
+  chooseBotMove,
+} from "../src/lib/ludo/bot";
+import {
   applyMove,
   applyRoll,
   assignColors,
@@ -36,6 +45,7 @@ import {
   type ChatMessage,
   type GameRules,
   type PlayerState,
+  type RoomMode,
   type RoomState,
 } from "../src/lib/ludo/types";
 import { isBoardTheme } from "../src/lib/ludo/themes";
@@ -51,6 +61,7 @@ type Room = {
   code: string;
   hostId: string;
   phase: RoomState["phase"];
+  mode: RoomMode;
   rules: GameRules;
   boardTheme: string;
   players: Seat[];
@@ -62,6 +73,7 @@ type Room = {
 const lastChatAt = new Map<string, number>();
 const ritualTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const rollTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const botTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
 const rooms = new Map<string, Room>();
 const socketRoom = new Map<string, string>();
@@ -82,6 +94,7 @@ function publicRoom(room: Room): RoomState {
     color: player.color,
     connected: player.connected,
     tokens: player.tokens,
+    isBot: Boolean(player.isBot),
   }));
   const game = room.game
     ? {
@@ -94,6 +107,7 @@ function publicRoom(room: Room): RoomState {
                 name: seat.name,
                 avatarId: seat.avatarId,
                 connected: seat.connected,
+                isBot: Boolean(seat.isBot),
               }
             : player;
         }),
@@ -104,6 +118,7 @@ function publicRoom(room: Room): RoomState {
     code: room.code,
     hostId: room.hostId,
     phase: room.phase,
+    mode: room.mode,
     rules: room.rules,
     boardTheme: room.boardTheme || "classic",
     players,
@@ -127,6 +142,30 @@ function clearRollTimer(code: string) {
   const timer = rollTimers.get(code);
   if (timer) clearTimeout(timer);
   rollTimers.delete(code);
+}
+
+function clearBotTimer(code: string) {
+  const timer = botTimers.get(code);
+  if (timer) clearTimeout(timer);
+  botTimers.delete(code);
+}
+
+function clearRoomTimers(code: string) {
+  clearRitualTimer(code);
+  clearRollTimer(code);
+  clearBotTimer(code);
+}
+
+function botSeat(room: Room) {
+  return room.players.find((player) => player.isBot);
+}
+
+function hostConnected(room: Room) {
+  return Boolean(findSeat(room, room.hostId)?.connected);
+}
+
+function humansInRoom(room: Room) {
+  return room.players.filter((player) => !player.isBot);
 }
 
 function applyCurrentRoll(room: Room) {
@@ -161,6 +200,105 @@ function commitPlay(io: Server, room: Room) {
   }
   scheduleRollTimeout(io, room);
   emitRoom(io, room);
+  scheduleBot(io, room);
+}
+
+function scheduleBot(io: Server, room: Room) {
+  clearBotTimer(room.code);
+  if (room.mode !== "bot" || room.phase !== "playing" || !room.game) return;
+  if (room.game.winnerId || !hostConnected(room)) return;
+
+  const bot = botSeat(room);
+  if (!bot) return;
+
+  const game = room.game;
+  const ritual = game.luckRitual;
+  let action: "blow" | "roll" | "move" | null = null;
+  let delay = 0;
+
+  if (
+    ritual?.status === "waiting" &&
+    ritual.playerId !== bot.id &&
+    !ritual.blowers.includes(bot.id)
+  ) {
+    action = "blow";
+    delay = BOT_BLOW_MS;
+  } else if (!ritual && game.currentPlayerId === bot.id && game.awaitingMove) {
+    action = "move";
+    delay = BOT_MOVE_MS;
+  } else if (!ritual && game.currentPlayerId === bot.id && !game.awaitingMove) {
+    action = "roll";
+    delay = BOT_ROLL_MS;
+  }
+
+  if (!action) return;
+
+  const timer = setTimeout(() => {
+    botTimers.delete(room.code);
+    const current = rooms.get(room.code);
+    const currentBot = current ? botSeat(current) : undefined;
+    if (!current?.game || current.phase !== "playing" || !currentBot) return;
+    if (!hostConnected(current) || current.game.winnerId) return;
+
+    try {
+      if (action === "blow") {
+        const currentRitual = current.game.luckRitual;
+        if (!currentRitual || currentRitual.status !== "waiting") return;
+        const helpers = connectedHelpers(current.players, currentRitual.playerId);
+        current.game = applyBlow(current.game, currentBot.id, helpers);
+        pushRoomMessage(current, currentBot.id, "text", BLOW_ACCEPT_LINE);
+        maybeAdvanceRitual(io, current);
+        commitPlay(io, current);
+        return;
+      }
+
+      if (action === "roll") {
+        if (
+          current.game.currentPlayerId !== currentBot.id ||
+          current.game.awaitingMove ||
+          current.game.luckRitual
+        ) {
+          return;
+        }
+        applyCurrentRoll(current);
+        clearRitualTimer(current.code);
+        commitPlay(io, current);
+        return;
+      }
+
+      if (
+        current.game.currentPlayerId !== currentBot.id ||
+        !current.game.awaitingMove
+      ) {
+        return;
+      }
+      const tokenId = chooseBotMove(current.game, current.rules);
+      if (tokenId == null) return;
+      current.game = attachBanter(
+        applyMove(clearLuckRitual(current.game), currentBot.id, tokenId, current.rules),
+        current.rules,
+      );
+      if (current.game.winnerId) {
+        current.phase = "finished";
+      }
+      clearRitualTimer(current.code);
+      commitPlay(io, current);
+    } catch {
+      // Una jugada tardía del bot no debe cortar la partida.
+    }
+  }, delay);
+  botTimers.set(room.code, timer);
+}
+
+function startBotMatch(room: Room) {
+  const colors = assignColors(room.players.length);
+  room.players = room.players.map((player, index) => ({
+    ...player,
+    color: colors[index],
+    tokens: [],
+  }));
+  room.game = attachBanter(createGame(room.players), room.rules);
+  room.phase = "playing";
 }
 
 function pushRoomMessage(
@@ -246,8 +384,8 @@ function leaveSocket(io: Server, socketId: string, dropSeat = false) {
     }
   }
 
-  if (room.players.length === 0) {
-    clearRitualTimer(code);
+  if (humansInRoom(room).length === 0) {
+    clearRoomTimers(code);
     rooms.delete(code);
     return;
   }
@@ -317,6 +455,7 @@ io.on("connection", (socket) => {
         code,
         hostId: profile.playerId,
         phase: "lobby",
+        mode: "friends",
         rules: { ...DEFAULT_RULES },
         boardTheme: "classic",
         players: [
@@ -338,6 +477,59 @@ io.on("connection", (socket) => {
       socket.join(code);
       socketRoom.set(socket.id, code);
       emitRoom(io, room);
+      ack?.({ ok: true, code });
+    } catch (error) {
+      ack?.({ ok: false, error: error instanceof Error ? error.message : "Error" });
+    }
+  });
+
+  socket.on("create_bot_game", (payload, ack) => {
+    try {
+      const profile = parseProfile(payload);
+      const previous = socketRoom.get(socket.id);
+      if (previous) {
+        leaveSocket(io, socket.id, true);
+        socket.leave(previous);
+      }
+
+      const code = randomCode();
+      const room: Room = {
+        code,
+        hostId: profile.playerId,
+        phase: "playing",
+        mode: "bot",
+        rules: { ...DEFAULT_RULES },
+        boardTheme: "classic",
+        players: [
+          {
+            id: profile.playerId,
+            name: profile.name,
+            avatarId: profile.avatarId,
+            color: "green",
+            connected: true,
+            tokens: [],
+            socketId: socket.id,
+          },
+          {
+            id: `${BOT_PLAYER_ID_PREFIX}${code}`,
+            name: BOT_NAME,
+            avatarId: BOT_AVATAR_ID,
+            color: "blue",
+            connected: true,
+            tokens: [],
+            socketId: null,
+            isBot: true,
+          },
+        ],
+        game: null,
+        messages: [],
+        updatedAt: Date.now(),
+      };
+      startBotMatch(room);
+      rooms.set(code, room);
+      socket.join(code);
+      socketRoom.set(socket.id, code);
+      commitPlay(io, room);
       ack?.({ ok: true, code });
     } catch (error) {
       ack?.({ ok: false, error: error instanceof Error ? error.message : "Error" });
@@ -371,6 +563,9 @@ io.on("connection", (socket) => {
         return;
       }
 
+      if (room.mode === "bot") {
+        throw new Error("Esa sala es una partida contra el bot.");
+      }
       if (room.phase !== "lobby") {
         throw new Error("La partida ya empezó.");
       }
@@ -548,11 +743,16 @@ io.on("connection", (socket) => {
       if (!room) throw new Error("No estás en una sala.");
       const playerId = String((payload as { playerId?: string })?.playerId ?? "");
       if (room.hostId !== playerId) throw new Error("Solo el anfitrión puede reiniciar.");
+      clearRoomTimers(room.code);
+      if (room.mode === "bot") {
+        startBotMatch(room);
+        commitPlay(io, room);
+        ack?.({ ok: true });
+        return;
+      }
       room.phase = "lobby";
       room.game = null;
       room.players = room.players.map((player) => ({ ...player, tokens: [] }));
-      clearRitualTimer(room.code);
-      clearRollTimer(room.code);
       emitRoom(io, room);
       ack?.({ ok: true });
     } catch (error) {
@@ -709,8 +909,7 @@ setInterval(() => {
   const now = Date.now();
   for (const [code, room] of rooms) {
     if (now - room.updatedAt > ROOM_TTL_MS) {
-      clearRitualTimer(code);
-      clearRollTimer(code);
+      clearRoomTimers(code);
       rooms.delete(code);
     }
   }

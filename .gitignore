@@ -41,6 +41,9 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
+# docs locales de despliegue y mantenimiento
+/docs/
+
 .env.local
 .env.development
 .env.example

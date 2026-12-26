@@ -54,6 +54,10 @@ export function useGameSocket() {
     (profile: PlayerProfile) => emitAck("create_room", profile),
     [emitAck],
   );
+  const createBotGame = useCallback(
+    (profile: PlayerProfile) => emitAck("create_bot_game", profile),
+    [emitAck],
+  );
   const joinRoom = useCallback(
     (profile: PlayerProfile, code: string) =>
       emitAck("join_room", { ...profile, code }),
@@ -119,6 +123,7 @@ export function useGameSocket() {
     error,
     setError,
     createRoom,
+    createBotGame,
     joinRoom,
     updateProfile,
     setRules,

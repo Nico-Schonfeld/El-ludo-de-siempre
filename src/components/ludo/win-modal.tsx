@@ -11,10 +11,12 @@ const PARTY = [FaTrophy, FaStar, HiSparkles, FaCrown, FaStar, HiSparkles];
 export function WinModal({
   winner,
   youAreHost,
+  againLabel = "Volver a la sala",
   onAgain,
 }: {
   winner: PlayerState;
   youAreHost: boolean;
+  againLabel?: string;
   onAgain: () => void;
 }) {
   return (
@@ -41,7 +43,7 @@ export function WinModal({
             onClick={onAgain}
             className="mt-5 h-10 rounded-full bg-[#ffcf5a] px-5 text-sm font-black text-[#3b2a1a] hover:bg-[#f0c14a]"
           >
-            Volver a la sala
+            {againLabel}
           </Button>
         ) : (
           <p className="mt-5 text-xs font-bold text-white/70">Esperando al anfitrión...</p>

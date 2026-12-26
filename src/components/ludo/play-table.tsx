@@ -332,7 +332,7 @@ export function PlayTable({
         canAskBlow={Boolean(player && player.id === youId && active && canAskBlow)}
         onOpenBlow={() => setAskOpen(true)}
         rollDeadline={
-          active && !currentGame.awaitingMove && !ritualBusy
+          active && !currentGame.awaitingMove && !ritualBusy && !player?.isBot
             ? currentGame.rollDeadline
             : null
         }
@@ -390,7 +390,9 @@ export function PlayTable({
 
       <div className="relative z-10 flex h-full flex-col pt-[max(0.35rem,env(safe-area-inset-top))] pb-[max(0.35rem,env(safe-area-inset-bottom))]">
         <div className="z-20 flex items-center gap-2 px-3 py-1">
-          <p className="shrink-0 text-[11px] font-black">Sala {room.code}</p>
+          <p className="shrink-0 text-[11px] font-black">
+            {room.mode === "bot" ? "Vs Bot" : `Sala ${room.code}`}
+          </p>
           <p className="min-w-0 flex-1 truncate text-[11px] font-semibold text-white/75">
             {winner ? `Ganó ${winner.name}` : currentGame.lastAction}
           </p>
@@ -506,7 +508,12 @@ export function PlayTable({
       ) : null}
 
       {showWin && winner ? (
-        <WinModal winner={winner} youAreHost={youAreHost} onAgain={onAgain} />
+        <WinModal
+          winner={winner}
+          youAreHost={youAreHost}
+          againLabel={room.mode === "bot" ? "Jugar de nuevo" : "Volver a la sala"}
+          onAgain={onAgain}
+        />
       ) : null}
 
       <ChatDock
