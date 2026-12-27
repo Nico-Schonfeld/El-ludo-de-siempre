@@ -20,7 +20,7 @@ export function GiantDice({
           {spinning ? `A ver si sale el ${needed}...` : "El dado ya habló"}
         </p>
         <div className={spinning ? "giant-dice-spin" : "giant-dice-land"}>
-          <Dice value={shownDice} rolling={spinning} />
+          <Dice value={shownDice} rolling={spinning} giant />
         </div>
         {landed ? (
           <p className="mt-12 text-center text-4xl font-black tracking-tight text-white drop-shadow sm:text-5xl">

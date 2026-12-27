@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { HiSpeakerWave, HiSpeakerXMark } from "react-icons/hi2";
 import { AskBlowModal, AnswerBlowModal } from "@/components/ludo/blow-modals";
+import { CambiazoModal } from "@/components/ludo/cambiazo-modal";
 import { ChatDock } from "@/components/ludo/chat-dock";
 import { Confetti } from "@/components/ludo/confetti";
 import { EmojiBurst } from "@/components/ludo/emoji-burst";
@@ -17,9 +18,16 @@ import { ScorePlaque } from "@/components/ludo/score-plaque";
 import { WinModal } from "@/components/ludo/win-modal";
 import { Button } from "@/components/ui/button";
 import { EMOJI_STREAK_MIN } from "@/lib/ludo/chat";
+import { canUseTokenSwap } from "@/lib/ludo/engine";
 import { getTheme } from "@/lib/ludo/themes";
 import { isHolding } from "@/lib/ludo/turn-clock";
-import type { ChatKind, ChatMessage, PlayerState, RoomState } from "@/lib/ludo/types";
+import type {
+  ChatKind,
+  ChatMessage,
+  GameState,
+  PlayerState,
+  RoomState,
+} from "@/lib/ludo/types";
 import { YARD_PROGRESS } from "@/lib/ludo/types";
 import {
   getMutedSnapshot,
@@ -46,6 +54,22 @@ function subscribePortrait(listener: () => void) {
 
 function getPortraitSnapshot() {
   return window.innerHeight > window.innerWidth && window.innerWidth < 900;
+}
+
+function visibleDice(
+  game: GameState,
+  rolling: boolean,
+  holding: boolean,
+): number | null {
+  if (rolling || game.awaitingMove) return game.dice;
+  if (
+    (holding || game.pendingPass) &&
+    game.lastRoll &&
+    game.lastRoll.playerId === game.currentPlayerId
+  ) {
+    return game.dice;
+  }
+  return null;
 }
 
 function emojiStreak(messages: ChatMessage[], latest: ChatMessage) {
@@ -84,6 +108,7 @@ export function PlayTable({
   onAskBlow,
   onBlow,
   onRefuseBlow,
+  onTokenSwap,
 }: {
   room: RoomState;
   youId: string;
@@ -97,6 +122,7 @@ export function PlayTable({
   onAskBlow: (needed: number) => void;
   onBlow: () => void;
   onRefuseBlow: (text: string) => void;
+  onTokenSwap: (mode: "target" | "rotate", targetId?: string) => void;
 }) {
   const game = room.game;
   const [animating, setAnimating] = useState(false);
@@ -113,6 +139,7 @@ export function PlayTable({
   } | null>(null);
   const [needed, setNeeded] = useState(6);
   const [askOpen, setAskOpen] = useState(false);
+  const [swapOpen, setSwapOpen] = useState(false);
   const muted = useSyncExternalStore(
     subscribeMuted,
     getMutedSnapshot,
@@ -140,8 +167,9 @@ export function PlayTable({
   }, []);
 
   useEffect(() => {
-    if (!game?.dice) return;
-    const key = `${game.dice}-${game.lastAction}`;
+    const lastRoll = game?.lastRoll;
+    if (!lastRoll) return;
+    const key = `${lastRoll.playerId}-${lastRoll.dice}-${lastRoll.at}`;
     if (key === lastDiceKey.current) return;
     lastDiceKey.current = key;
     setRolling(true);
@@ -149,10 +177,10 @@ export function PlayTable({
       playSound("dice");
       window.setTimeout(() => playSound("result"), 520);
     }
-    if (game.dice === 6) playSound("six");
+    if (lastRoll.dice === 6) playSound("six");
     const timer = window.setTimeout(() => setRolling(false), 780);
     return () => window.clearTimeout(timer);
-  }, [game?.dice, game?.lastAction, diceReveal]);
+  }, [game?.lastRoll, diceReveal]);
 
   useEffect(() => {
     const latest = room.messages.at(-1);
@@ -275,7 +303,7 @@ export function PlayTable({
   const winner = currentGame.players.find((player) => player.id === currentGame.winnerId);
   const ritual = currentGame.luckRitual;
   const ritualBusy = Boolean(ritual);
-  const holding = isHolding(currentGame, now);
+  const holding = isHolding(currentGame, now) || currentGame.pendingPass;
   const canAskBlow =
     yourTurn &&
     !currentGame.awaitingMove &&
@@ -285,6 +313,13 @@ export function PlayTable({
     !ritualBusy &&
     Boolean(you?.tokens.some((token) => token.progress !== YARD_PROGRESS)) &&
     currentGame.blowOffered;
+  const canSwap =
+    yourTurn &&
+    !animating &&
+    !holding &&
+    room.phase === "playing" &&
+    !ritualBusy &&
+    canUseTokenSwap(currentGame, youId, room.rules);
   const canBlow =
     Boolean(ritual?.status === "waiting") &&
     ritual?.playerId !== youId &&
@@ -302,6 +337,8 @@ export function PlayTable({
           ? "Esperando que soplen..."
           : current && !yourTurn
             ? `Turno de ${current.name}`
+            : yourTurn && canSwap
+            ? "Estás en una estrella: podés hacer el cambiazo"
             : yourTurn
               ? "¡Te toca tirar!"
               : null;
@@ -322,7 +359,7 @@ export function PlayTable({
         player={player}
         youId={youId}
         active={Boolean(active)}
-        dice={currentGame.dice}
+        dice={visibleDice(currentGame, rolling, holding)}
         rolling={rolling}
         speech={player ? speeches.get(player.id) ?? null : null}
         canRoll={Boolean(
@@ -345,6 +382,8 @@ export function PlayTable({
         speechPlacement={speechPlacement}
         canAskBlow={Boolean(player && player.id === youId && active && canAskBlow)}
         onOpenBlow={() => setAskOpen(true)}
+        canSwap={Boolean(player && player.id === youId && active && canSwap)}
+        onOpenSwap={() => setSwapOpen(true)}
         rollDeadline={
           active && !currentGame.awaitingMove && !ritualBusy && !player?.isBot
             ? currentGame.rollDeadline
@@ -360,6 +399,7 @@ export function PlayTable({
       game={currentGame}
       youId={youId}
       themeId={theme.id}
+      speed={room.rules.speed ?? "normal"}
       onMove={(tokenId) => {
         if (!animating && !holding) onMove(tokenId);
       }}
@@ -514,6 +554,22 @@ export function PlayTable({
             onAskBlow(needed);
           }}
           onClose={() => setAskOpen(false)}
+        />
+      ) : null}
+
+      {swapOpen && canSwap ? (
+        <CambiazoModal
+          rivals={currentGame.players.filter((player) => player.id !== youId)}
+          canRotate={currentGame.players.length > 2}
+          onSwap={(targetId) => {
+            setSwapOpen(false);
+            onTokenSwap("target", targetId);
+          }}
+          onRotate={() => {
+            setSwapOpen(false);
+            onTokenSwap("rotate");
+          }}
+          onClose={() => setSwapOpen(false)}
         />
       ) : null}
 

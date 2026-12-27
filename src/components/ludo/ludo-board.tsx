@@ -16,14 +16,14 @@ import { getTheme, type BoardTheme } from "@/lib/ludo/themes";
 import { TokenPiece } from "@/components/ludo/token-piece";
 import {
   type Color,
+  type GameSpeed,
   type GameState,
   type PlayerState,
 } from "@/lib/ludo/types";
+import { hopDurationMs } from "@/lib/ludo/turn-clock";
 import { FaCaretDown } from "react-icons/fa6";
 import { playSound, type CaptureSound } from "@/lib/sounds";
 import { cn } from "@/lib/utils";
-
-const HOP_MS = 280;
 const CAPTURE_STYLES = ["slam", "spin", "burst", "yeet"] as const;
 type CaptureStyle = (typeof CAPTURE_STYLES)[number];
 
@@ -50,6 +50,7 @@ export function LudoBoard({
   game,
   youId,
   themeId,
+  speed = "normal",
   onMove,
   onAnimatingChange,
   onShake,
@@ -57,16 +58,19 @@ export function LudoBoard({
   game: GameState;
   youId: string;
   themeId?: string;
+  speed?: GameSpeed;
   onMove: (tokenId: number) => void;
   onAnimatingChange?: (animating: boolean) => void;
   onShake?: () => void;
 }) {
   const theme = getTheme(themeId);
+  const hopMs = hopDurationMs(speed);
   const [views, setViews] = useState<TokenView[]>(() =>
     snapshotTokens(game, youId, false),
   );
   const [cinematic, setCinematic] = useState<Cinematic | null>(null);
   const lastMoveId = useRef<number | null>(game.lastMove?.id ?? null);
+  const lastSwapId = useRef<number | null>(game.lastSwap?.id ?? null);
   const animatingRef = useRef(false);
   const gameRef = useRef(game);
   const youIdRef = useRef(youId);
@@ -94,6 +98,8 @@ export function LudoBoard({
     if (animatingRef.current) return;
     const pending = game.lastMove;
     if (pending && pending.id !== lastMoveId.current) return;
+    const pendingSwap = game.lastSwap;
+    if (pendingSwap && pendingSwap.id !== lastSwapId.current) return;
     setViews(snapshotTokens(game, youId, false));
   }, [game, youId]);
 
@@ -145,7 +151,7 @@ export function LudoBoard({
           ),
         );
         playSound("hop");
-        await wait(reduced ? 80 : HOP_MS);
+        await wait(reduced ? 80 : hopMs);
       }
 
       if (move.captured.length > 0) {
@@ -217,7 +223,54 @@ export function LudoBoard({
       onAnimatingChangeRef.current?.(false);
       setViews(snapshotTokens(gameRef.current, youIdRef.current, false));
     });
-  }, [game.lastMove?.id]);
+  }, [game.lastMove?.id, hopMs]);
+
+  useEffect(() => {
+    const swap = game.lastSwap;
+    if (!swap || swap.id === lastSwapId.current) return;
+
+    lastSwapId.current = swap.id;
+    const runId = ++runIdRef.current;
+    animatingRef.current = true;
+    onAnimatingChangeRef.current?.(true);
+
+    const nextViews = snapshotTokens(gameRef.current, youIdRef.current, false);
+    const previous = new Map(views.map((token) => [token.key, token]));
+    const reduced =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    setViews(
+      nextViews.map((token) => {
+        const from = previous.get(token.key);
+        return from
+          ? { ...token, left: from.left, top: from.top, hopping: false, movable: false }
+          : token;
+      }),
+    );
+
+    async function run() {
+      playSound("hop");
+      onShakeRef.current?.();
+      await wait(reduced ? 40 : 80);
+      if (runIdRef.current !== runId) return;
+      setViews(
+        nextViews.map((token) => ({
+          ...token,
+          hopping: true,
+          movable: false,
+        })),
+      );
+      await wait(reduced ? 120 : 520);
+    }
+
+    void run().finally(() => {
+      if (runIdRef.current !== runId) return;
+      animatingRef.current = false;
+      onAnimatingChangeRef.current?.(false);
+      setViews(snapshotTokens(gameRef.current, youIdRef.current, false));
+    });
+  }, [game.lastSwap?.id]);
 
   useEffect(() => {
     return () => {
@@ -356,7 +409,7 @@ export function LudoBoard({
                     top: `${token.top + offset.dy}%`,
                     transform: "translate(-50%, -50%)",
                     transition: token.hopping
-                      ? `left ${token.mood === "flee" ? 520 : HOP_MS - 30}ms ease-out, top ${token.mood === "flee" ? 520 : HOP_MS - 30}ms ease-out`
+                      ? `left ${token.mood === "flee" ? 520 : hopMs - 30}ms ease-out, top ${token.mood === "flee" ? 520 : hopMs - 30}ms ease-out`
                       : undefined,
                   }}
                   aria-label={

@@ -17,14 +17,18 @@ import {
   BOT_NAME,
   BOT_PLAYER_ID_PREFIX,
   BOT_ROLL_MS,
+  BOT_SWAP_MS,
   chooseBotMove,
+  chooseBotSwap,
 } from "../src/lib/ludo/bot";
 import {
   applyMove,
   applyRoll,
+  applyTokenSwap,
   assignColors,
   createGame,
   resolveDice,
+  settlePendingPass,
 } from "../src/lib/ludo/engine";
 import {
   applyBlow,
@@ -171,10 +175,7 @@ function clearRoomTimers(code: string) {
 }
 
 function firstFreeColor(players: { color: Color }[]): Color {
-  return (
-    COLORS.find((color) => !players.some((player) => player.color === color)) ??
-    "green"
-  );
+  return COLORS.find((color) => !players.some((player) => player.color === color)) ?? "green";
 }
 
 function colorsAreUnique(players: { color: Color }[]) {
@@ -201,8 +202,14 @@ function humansInRoom(room: Room) {
 
 function applyCurrentRoll(room: Room) {
   if (!room.game || room.phase !== "playing") return;
-  if (room.game.luckRitual || room.game.awaitingMove || room.game.winnerId)
+  if (
+    room.game.luckRitual ||
+    room.game.awaitingMove ||
+    room.game.winnerId ||
+    room.game.pendingPass
+  ) {
     return;
+  }
   const playerId = room.game.currentPlayerId;
   const dice = resolveDice(room.game, playerId);
   room.game = attachBanter(
@@ -221,7 +228,14 @@ function scheduleRollTimeout(io: Server, room: Room) {
     const current = rooms.get(room.code);
     if (!current?.game || current.game.rollDeadline !== deadline) return;
     applyCurrentRoll(current);
-    if (current.game) current.game = applyActionHold(current.game, "roll");
+    if (current.game) {
+      current.game = applyActionHold(
+        current.game,
+        "roll",
+        Date.now(),
+        current.rules.speed,
+      );
+    }
     commitPlay(io, current);
   }, wait);
   rollTimers.set(room.code, timer);
@@ -244,6 +258,9 @@ function scheduleHold(io: Server, room: Room) {
 
 function commitPlay(io: Server, room: Room) {
   if (room.game && room.phase === "playing") {
+    if (room.game.pendingPass && !isHolding(room.game) && !room.game.luckRitual) {
+      room.game = settlePendingPass(room.game);
+    }
     room.game = syncTurnClock(room.game);
   }
   scheduleHold(io, room);
@@ -262,7 +279,7 @@ function scheduleBot(io: Server, room: Room) {
 
   const game = room.game;
   const ritual = game.luckRitual;
-  let action: "blow" | "roll" | "move" | null = null;
+  let action: "blow" | "roll" | "move" | "swap" | null = null;
   let delay = 0;
 
   if (
@@ -275,7 +292,21 @@ function scheduleBot(io: Server, room: Room) {
   } else if (!ritual && game.currentPlayerId === bot.id && game.awaitingMove) {
     action = "move";
     delay = Math.max(BOT_MOVE_MS, (game.holdUntil ?? 0) - Date.now());
-  } else if (!ritual && game.currentPlayerId === bot.id && !game.awaitingMove) {
+  } else if (
+    !ritual &&
+    game.currentPlayerId === bot.id &&
+    !game.awaitingMove &&
+    !game.pendingPass &&
+    chooseBotSwap(game, room.rules)
+  ) {
+    action = "swap";
+    delay = Math.max(BOT_SWAP_MS, (game.holdUntil ?? 0) - Date.now());
+  } else if (
+    !ritual &&
+    game.currentPlayerId === bot.id &&
+    !game.awaitingMove &&
+    !game.pendingPass
+  ) {
     action = "roll";
     delay = Math.max(BOT_ROLL_MS, (game.holdUntil ?? 0) - Date.now());
   }
@@ -293,13 +324,42 @@ function scheduleBot(io: Server, room: Room) {
       if (action === "blow") {
         const currentRitual = current.game.luckRitual;
         if (!currentRitual || currentRitual.status !== "waiting") return;
-        const helpers = connectedHelpers(
-          current.players,
-          currentRitual.playerId,
-        );
+        const helpers = connectedHelpers(current.players, currentRitual.playerId);
         current.game = applyBlow(current.game, currentBot.id, helpers);
         pushRoomMessage(current, currentBot.id, "text", BLOW_ACCEPT_LINE);
         maybeAdvanceRitual(io, current);
+        commitPlay(io, current);
+        return;
+      }
+
+      if (action === "swap") {
+        if (
+          current.game.currentPlayerId !== currentBot.id ||
+          current.game.awaitingMove ||
+          current.game.pendingPass ||
+          current.game.luckRitual
+        ) {
+          return;
+        }
+        const choice = chooseBotSwap(current.game, current.rules);
+        if (!choice) return;
+        current.game = applyTokenSwap(
+          clearLuckRitual(current.game),
+          currentBot.id,
+          current.rules,
+          choice.mode,
+          choice.targetId,
+        );
+        current.game = applyActionHold(
+          current.game,
+          "swap",
+          Date.now(),
+          current.rules.speed,
+        );
+        if (current.game.winnerId) {
+          current.phase = "finished";
+        }
+        clearRitualTimer(current.code);
         commitPlay(io, current);
         return;
       }
@@ -308,12 +368,20 @@ function scheduleBot(io: Server, room: Room) {
         if (
           current.game.currentPlayerId !== currentBot.id ||
           current.game.awaitingMove ||
+          current.game.pendingPass ||
           current.game.luckRitual
         ) {
           return;
         }
         applyCurrentRoll(current);
-        if (current.game) current.game = applyActionHold(current.game, "roll");
+        if (current.game) {
+          current.game = applyActionHold(
+            current.game,
+            "roll",
+            Date.now(),
+            current.rules.speed,
+          );
+        }
         clearRitualTimer(current.code);
         commitPlay(io, current);
         return;
@@ -328,15 +396,15 @@ function scheduleBot(io: Server, room: Room) {
       const tokenId = chooseBotMove(current.game, current.rules);
       if (tokenId == null) return;
       current.game = attachBanter(
-        applyMove(
-          clearLuckRitual(current.game),
-          currentBot.id,
-          tokenId,
-          current.rules,
-        ),
+        applyMove(clearLuckRitual(current.game), currentBot.id, tokenId, current.rules),
         current.rules,
       );
-      current.game = applyActionHold(current.game, "move");
+      current.game = applyActionHold(
+        current.game,
+        "move",
+        Date.now(),
+        current.rules.speed,
+      );
       if (current.game.winnerId) {
         current.phase = "finished";
       }
@@ -359,6 +427,8 @@ function startBotMatch(room: Room) {
   room.game = applyActionHold(
     attachBanter(createGame(room.players), room.rules),
     "roll",
+    Date.now(),
+    room.rules.speed,
   );
   room.phase = "playing";
 }
@@ -391,8 +461,7 @@ function scheduleRitual(io: Server, room: Room) {
   const ritual = room.game?.luckRitual;
   if (!ritual) return;
 
-  const wait =
-    ritual.status === "waiting" ? LUCK_RITUAL_WAIT_MS : LUCK_RITUAL_SPIN_MS;
+  const wait = ritual.status === "waiting" ? LUCK_RITUAL_WAIT_MS : LUCK_RITUAL_SPIN_MS;
   const timer = setTimeout(() => {
     ritualTimers.delete(room.code);
     const current = rooms.get(room.code);
@@ -406,6 +475,8 @@ function scheduleRitual(io: Server, room: Room) {
               current.rules,
             ),
             "roll",
+            Date.now(),
+            current.rules.speed,
           );
     commitPlay(io, current);
   }, wait);
@@ -444,10 +515,9 @@ function leaveSocket(io: Server, socketId: string, dropSeat = false) {
   if (dropSeat) {
     room.players = room.players.filter((player) => player.id !== seat.id);
     if (room.hostId === seat.id) {
-      room.hostId =
-        room.players.find((player) => player.connected)?.id ??
-        room.players[0]?.id ??
-        "";
+      room.hostId = room.players.find((player) => player.connected)?.id
+        ?? room.players[0]?.id
+        ?? "";
     }
   }
 
@@ -501,6 +571,9 @@ function parseRules(payload: unknown, current: GameRules): GameRules {
       typeof data.threeSixesForfeit === "boolean"
         ? data.threeSixesForfeit
         : current.threeSixesForfeit,
+    tokenSwap:
+      typeof data.tokenSwap === "boolean" ? data.tokenSwap : current.tokenSwap,
+    speed: data.speed === "fast" || data.speed === "normal" ? data.speed : current.speed,
   };
 }
 
@@ -546,10 +619,7 @@ io.on("connection", (socket) => {
       emitRoom(io, room);
       ack?.({ ok: true, code });
     } catch (error) {
-      ack?.({
-        ok: false,
-        error: error instanceof Error ? error.message : "Error",
-      });
+      ack?.({ ok: false, error: error instanceof Error ? error.message : "Error" });
     }
   });
 
@@ -602,10 +672,7 @@ io.on("connection", (socket) => {
       commitPlay(io, room);
       ack?.({ ok: true, code });
     } catch (error) {
-      ack?.({
-        ok: false,
-        error: error instanceof Error ? error.message : "Error",
-      });
+      ack?.({ ok: false, error: error instanceof Error ? error.message : "Error" });
     }
   });
 
@@ -660,10 +727,7 @@ io.on("connection", (socket) => {
       emitRoom(io, room);
       ack?.({ ok: true, code });
     } catch (error) {
-      ack?.({
-        ok: false,
-        error: error instanceof Error ? error.message : "Error",
-      });
+      ack?.({ ok: false, error: error instanceof Error ? error.message : "Error" });
     }
   });
 
@@ -692,10 +756,7 @@ io.on("connection", (socket) => {
       emitRoom(io, room);
       ack?.({ ok: true });
     } catch (error) {
-      ack?.({
-        ok: false,
-        error: error instanceof Error ? error.message : "Error",
-      });
+      ack?.({ ok: false, error: error instanceof Error ? error.message : "Error" });
     }
   });
 
@@ -704,26 +765,17 @@ io.on("connection", (socket) => {
       const code = socketRoom.get(socket.id);
       const room = code ? rooms.get(code) : undefined;
       if (!room) throw new Error("No estás en una sala.");
-      const data = (payload ?? {}) as {
-        playerId?: string;
-        boardTheme?: string;
-      };
+      const data = (payload ?? {}) as { playerId?: string; boardTheme?: string };
       const playerId = String(data.playerId ?? "");
       const boardTheme = String(data.boardTheme ?? "");
-      if (room.hostId !== playerId)
-        throw new Error("Solo el anfitrión puede cambiar el tablero.");
-      if (room.phase !== "lobby")
-        throw new Error("El tablero se elige antes de empezar.");
-      if (!isBoardTheme(boardTheme))
-        throw new Error("Ese tablero no está disponible.");
+      if (room.hostId !== playerId) throw new Error("Solo el anfitrión puede cambiar el tablero.");
+      if (room.phase !== "lobby") throw new Error("El tablero se elige antes de empezar.");
+      if (!isBoardTheme(boardTheme)) throw new Error("Ese tablero no está disponible.");
       room.boardTheme = boardTheme;
       emitRoom(io, room);
       ack?.({ ok: true });
     } catch (error) {
-      ack?.({
-        ok: false,
-        error: error instanceof Error ? error.message : "Error",
-      });
+      ack?.({ ok: false, error: error instanceof Error ? error.message : "Error" });
     }
   });
 
@@ -739,25 +791,16 @@ io.on("connection", (socket) => {
       if (!seat || seat.socketId !== socket.id) {
         throw new Error("No estás en esta sala.");
       }
-      if (room.phase !== "lobby")
-        throw new Error("El color se elige antes de empezar.");
-      if (!COLORS.includes(color))
-        throw new Error("Ese color no está disponible.");
-      if (
-        room.players.some(
-          (player) => player.id !== playerId && player.color === color,
-        )
-      ) {
+      if (room.phase !== "lobby") throw new Error("El color se elige antes de empezar.");
+      if (!COLORS.includes(color)) throw new Error("Ese color no está disponible.");
+      if (room.players.some((player) => player.id !== playerId && player.color === color)) {
         throw new Error("Ese color ya lo eligió otro jugador.");
       }
       seat.color = color;
       emitRoom(io, room);
       ack?.({ ok: true });
     } catch (error) {
-      ack?.({
-        ok: false,
-        error: error instanceof Error ? error.message : "Error",
-      });
+      ack?.({ ok: false, error: error instanceof Error ? error.message : "Error" });
     }
   });
 
@@ -766,21 +809,14 @@ io.on("connection", (socket) => {
       const code = socketRoom.get(socket.id);
       const room = code ? rooms.get(code) : undefined;
       if (!room) throw new Error("No estás en una sala.");
-      const playerId = String(
-        (payload as { playerId?: string })?.playerId ?? "",
-      );
-      if (room.hostId !== playerId)
-        throw new Error("Solo el anfitrión puede cambiar las reglas.");
-      if (room.phase !== "lobby")
-        throw new Error("Las reglas se cambian antes de empezar.");
+      const playerId = String((payload as { playerId?: string })?.playerId ?? "");
+      if (room.hostId !== playerId) throw new Error("Solo el anfitrión puede cambiar las reglas.");
+      if (room.phase !== "lobby") throw new Error("Las reglas se cambian antes de empezar.");
       room.rules = parseRules(payload, room.rules);
       emitRoom(io, room);
       ack?.({ ok: true });
     } catch (error) {
-      ack?.({
-        ok: false,
-        error: error instanceof Error ? error.message : "Error",
-      });
+      ack?.({ ok: false, error: error instanceof Error ? error.message : "Error" });
     }
   });
 
@@ -789,13 +825,9 @@ io.on("connection", (socket) => {
       const code = socketRoom.get(socket.id);
       const room = code ? rooms.get(code) : undefined;
       if (!room) throw new Error("No estás en una sala.");
-      const playerId = String(
-        (payload as { playerId?: string })?.playerId ?? "",
-      );
-      if (room.hostId !== playerId)
-        throw new Error("Solo el anfitrión puede empezar.");
-      if (room.players.length < 2)
-        throw new Error("Hacen falta al menos 2 jugadores.");
+      const playerId = String((payload as { playerId?: string })?.playerId ?? "");
+      if (room.hostId !== playerId) throw new Error("Solo el anfitrión puede empezar.");
+      if (room.players.length < 2) throw new Error("Hacen falta al menos 2 jugadores.");
       if (room.phase !== "lobby") throw new Error("La partida ya empezó.");
 
       if (!colorsAreUnique(room.players)) {
@@ -808,16 +840,15 @@ io.on("connection", (socket) => {
       room.game = applyActionHold(
         attachBanter(createGame(room.players), room.rules),
         "roll",
+        Date.now(),
+        room.rules.speed,
       );
       room.phase = "playing";
       clearRitualTimer(room.code);
       commitPlay(io, room);
       ack?.({ ok: true });
     } catch (error) {
-      ack?.({
-        ok: false,
-        error: error instanceof Error ? error.message : "Error",
-      });
+      ack?.({ ok: false, error: error instanceof Error ? error.message : "Error" });
     }
   });
 
@@ -828,9 +859,7 @@ io.on("connection", (socket) => {
       if (!room?.game || room.phase !== "playing") {
         throw new Error("La partida no está en curso.");
       }
-      const playerId = String(
-        (payload as { playerId?: string })?.playerId ?? "",
-      );
+      const playerId = String((payload as { playerId?: string })?.playerId ?? "");
       const seat = findSeat(room, playerId);
       if (!seat || seat.socketId !== socket.id) {
         throw new Error("No estás en esta sala.");
@@ -839,19 +868,21 @@ io.on("connection", (socket) => {
         throw new Error("Esperá a que terminen de soplar.");
       }
       assertNotHolding(room);
+      if (room.game.pendingPass) {
+        throw new Error("Esperá a que se vea el dado.");
+      }
       if (room.game.currentPlayerId !== playerId) {
         throw new Error("No es tu turno.");
       }
       applyCurrentRoll(room);
-      if (room.game) room.game = applyActionHold(room.game, "roll");
+      if (room.game) {
+        room.game = applyActionHold(room.game, "roll", Date.now(), room.rules.speed);
+      }
       clearRitualTimer(room.code);
       commitPlay(io, room);
       ack?.({ ok: true, dice: room.game?.dice ?? undefined });
     } catch (error) {
-      ack?.({
-        ok: false,
-        error: error instanceof Error ? error.message : "Error",
-      });
+      ack?.({ ok: false, error: error instanceof Error ? error.message : "Error" });
     }
   });
 
@@ -874,7 +905,7 @@ io.on("connection", (socket) => {
         applyMove(clearLuckRitual(room.game), playerId, tokenId, room.rules),
         room.rules,
       );
-      room.game = applyActionHold(room.game, "move");
+      room.game = applyActionHold(room.game, "move", Date.now(), room.rules.speed);
       if (room.game.winnerId) {
         room.phase = "finished";
       }
@@ -882,10 +913,48 @@ io.on("connection", (socket) => {
       commitPlay(io, room);
       ack?.({ ok: true });
     } catch (error) {
-      ack?.({
-        ok: false,
-        error: error instanceof Error ? error.message : "Error",
-      });
+      ack?.({ ok: false, error: error instanceof Error ? error.message : "Error" });
+    }
+  });
+
+  socket.on("token_swap", (payload, ack) => {
+    try {
+      const code = socketRoom.get(socket.id);
+      const room = code ? rooms.get(code) : undefined;
+      if (!room?.game || room.phase !== "playing") {
+        throw new Error("La partida no está en curso.");
+      }
+      const data = payload as {
+        playerId?: string;
+        mode?: string;
+        targetId?: string;
+      };
+      const playerId = String(data.playerId ?? "");
+      const mode = data.mode === "rotate" ? "rotate" : "target";
+      const seat = findSeat(room, playerId);
+      if (!seat || seat.socketId !== socket.id) {
+        throw new Error("No estás en esta sala.");
+      }
+      if (room.game.luckRitual) {
+        throw new Error("Esperá a que terminen de soplar.");
+      }
+      assertNotHolding(room);
+      room.game = applyTokenSwap(
+        clearLuckRitual(room.game),
+        playerId,
+        room.rules,
+        mode,
+        data.targetId,
+      );
+      room.game = applyActionHold(room.game, "swap", Date.now(), room.rules.speed);
+      if (room.game.winnerId) {
+        room.phase = "finished";
+      }
+      clearRitualTimer(room.code);
+      commitPlay(io, room);
+      ack?.({ ok: true });
+    } catch (error) {
+      ack?.({ ok: false, error: error instanceof Error ? error.message : "Error" });
     }
   });
 
@@ -894,11 +963,8 @@ io.on("connection", (socket) => {
       const code = socketRoom.get(socket.id);
       const room = code ? rooms.get(code) : undefined;
       if (!room) throw new Error("No estás en una sala.");
-      const playerId = String(
-        (payload as { playerId?: string })?.playerId ?? "",
-      );
-      if (room.hostId !== playerId)
-        throw new Error("Solo el anfitrión puede reiniciar.");
+      const playerId = String((payload as { playerId?: string })?.playerId ?? "");
+      if (room.hostId !== playerId) throw new Error("Solo el anfitrión puede reiniciar.");
       clearRoomTimers(room.code);
       if (room.mode === "bot") {
         startBotMatch(room);
@@ -912,10 +978,7 @@ io.on("connection", (socket) => {
       emitRoom(io, room);
       ack?.({ ok: true });
     } catch (error) {
-      ack?.({
-        ok: false,
-        error: error instanceof Error ? error.message : "Error",
-      });
+      ack?.({ ok: false, error: error instanceof Error ? error.message : "Error" });
     }
   });
 
@@ -969,10 +1032,7 @@ io.on("connection", (socket) => {
       emitRoom(io, room);
       ack?.({ ok: true });
     } catch (error) {
-      ack?.({
-        ok: false,
-        error: error instanceof Error ? error.message : "Error",
-      });
+      ack?.({ ok: false, error: error instanceof Error ? error.message : "Error" });
     }
   });
 
@@ -998,10 +1058,7 @@ io.on("connection", (socket) => {
       commitPlay(io, room);
       ack?.({ ok: true });
     } catch (error) {
-      ack?.({
-        ok: false,
-        error: error instanceof Error ? error.message : "Error",
-      });
+      ack?.({ ok: false, error: error instanceof Error ? error.message : "Error" });
     }
   });
 
@@ -1012,9 +1069,7 @@ io.on("connection", (socket) => {
       if (!room?.game || room.phase !== "playing") {
         throw new Error("La partida no está en curso.");
       }
-      const playerId = String(
-        (payload as { playerId?: string })?.playerId ?? "",
-      );
+      const playerId = String((payload as { playerId?: string })?.playerId ?? "");
       const seat = findSeat(room, playerId);
       if (!seat || seat.socketId !== socket.id) {
         throw new Error("No estás en esta sala.");
@@ -1028,10 +1083,7 @@ io.on("connection", (socket) => {
       commitPlay(io, room);
       ack?.({ ok: true });
     } catch (error) {
-      ack?.({
-        ok: false,
-        error: error instanceof Error ? error.message : "Error",
-      });
+      ack?.({ ok: false, error: error instanceof Error ? error.message : "Error" });
     }
   });
 
@@ -1061,10 +1113,7 @@ io.on("connection", (socket) => {
       commitPlay(io, room);
       ack?.({ ok: true });
     } catch (error) {
-      ack?.({
-        ok: false,
-        error: error instanceof Error ? error.message : "Error",
-      });
+      ack?.({ ok: false, error: error instanceof Error ? error.message : "Error" });
     }
   });
 

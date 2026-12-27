@@ -392,6 +392,7 @@
   display: grid;
   place-items: center;
   perspective: 280px;
+  transform-style: preserve-3d;
 }
 
 .dice-scene.is-compact {
@@ -400,10 +401,11 @@
 }
 
 .dice-tilt {
-  display: grid;
+  display: flex;
   width: 100%;
   height: 100%;
-  place-items: center;
+  align-items: center;
+  justify-content: center;
   transform: rotateX(-18deg) rotateY(22deg);
   transform-style: preserve-3d;
 }
@@ -411,6 +413,18 @@
 .dice-scene.is-large {
   width: 88px;
   height: 88px;
+}
+
+.dice-scene.is-giant {
+  width: 132px;
+  height: 132px;
+  perspective: 720px;
+}
+
+.dice-scene.is-giant .dice-flat,
+.dice-scene.is-giant .dice-unknown {
+  border-radius: 22px;
+  box-shadow: 0 10px 0 #d7c4a3;
 }
 
 .dice-unknown,
@@ -445,6 +459,21 @@
   animation: dice-tumble 780ms linear;
 }
 
+.dice-cube.is-rolling.is-looping {
+  animation: dice-tumble-loop 1.25s linear infinite;
+}
+
+.dice-cube.is-landed {
+  transition: transform 320ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.dice-cube.land-1 { transform: rotateX(0deg) rotateY(0deg); }
+.dice-cube.land-6 { transform: rotateX(0deg) rotateY(180deg); }
+.dice-cube.land-3 { transform: rotateX(0deg) rotateY(-90deg); }
+.dice-cube.land-4 { transform: rotateX(0deg) rotateY(90deg); }
+.dice-cube.land-2 { transform: rotateX(-90deg) rotateY(0deg); }
+.dice-cube.land-5 { transform: rotateX(90deg) rotateY(0deg); }
+
 .dice-face {
   position: absolute;
   inset: 0;
@@ -472,6 +501,18 @@
 .dice-scene.is-large .dice-face-2 { transform: rotateX(90deg) translateZ(30px); }
 .dice-scene.is-large .dice-face-5 { transform: rotateX(-90deg) translateZ(30px); }
 
+.dice-scene.is-giant .dice-cube {
+  width: 72%;
+  height: 72%;
+}
+
+.dice-scene.is-giant .dice-face-1 { transform: rotateY(0deg) translateZ(47px); }
+.dice-scene.is-giant .dice-face-6 { transform: rotateY(180deg) translateZ(47px); }
+.dice-scene.is-giant .dice-face-3 { transform: rotateY(90deg) translateZ(47px); }
+.dice-scene.is-giant .dice-face-4 { transform: rotateY(-90deg) translateZ(47px); }
+.dice-scene.is-giant .dice-face-2 { transform: rotateX(90deg) translateZ(47px); }
+.dice-scene.is-giant .dice-face-5 { transform: rotateX(-90deg) translateZ(47px); }
+
 .dice-pip {
   width: 42%;
   height: 42%;
@@ -487,6 +528,14 @@
 @keyframes dice-tumble {
   0% { transform: rotateX(0deg) rotateY(0deg) rotateZ(0deg); }
   100% { transform: rotateX(720deg) rotateY(540deg) rotateZ(180deg); }
+}
+
+@keyframes dice-tumble-loop {
+  0% { transform: rotateX(0deg) rotateY(0deg) rotateZ(0deg); }
+  25% { transform: rotateX(90deg) rotateY(180deg) rotateZ(28deg); }
+  50% { transform: rotateX(200deg) rotateY(360deg) rotateZ(-18deg); }
+  75% { transform: rotateX(290deg) rotateY(540deg) rotateZ(22deg); }
+  100% { transform: rotateX(360deg) rotateY(720deg) rotateZ(0deg); }
 }
 
 .token-piece {
@@ -932,11 +981,12 @@
 }
 
 @keyframes giant-dice-spin {
-  0% {
-    transform: rotate(0deg) scale(1.35);
-  }
+  0%,
   100% {
-    transform: rotate(360deg) scale(1.5);
+    transform: translateY(0) scale(1.42);
+  }
+  50% {
+    transform: translateY(-12px) scale(1.52);
   }
 }
 
@@ -1015,8 +1065,13 @@
     burst-roll 1.8s linear forwards;
 }
 
+.giant-dice-spin,
+.giant-dice-land {
+  transform-style: preserve-3d;
+}
+
 .giant-dice-spin {
-  animation: giant-dice-spin 0.7s linear infinite;
+  animation: giant-dice-spin 0.9s ease-in-out infinite;
 }
 
 .giant-dice-land {
@@ -1078,6 +1133,7 @@
   .token-yeet,
   .dice-roll,
   .dice-cube.is-rolling,
+  .dice-cube.is-rolling.is-looping,
   .float-emoji,
   .confetti-piece,
   .screen-shake,

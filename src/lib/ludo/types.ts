@@ -6,12 +6,16 @@ export type RoomPhase = "lobby" | "playing" | "finished";
 
 export type RoomMode = "friends" | "bot";
 
+export type GameSpeed = "normal" | "fast";
+
 export type GameRules = {
   extraTurnOnSix: boolean;
   extraTurnOnCapture: boolean;
   safeSquares: boolean;
   barriers: boolean;
   threeSixesForfeit: boolean;
+  tokenSwap: boolean;
+  speed: GameSpeed;
 };
 
 export type TokenState = {
@@ -53,6 +57,7 @@ export type LastRoll = {
   playerId: string;
   dice: number;
   pityUsed: boolean;
+  at: number;
 };
 
 export type BanterKind =
@@ -83,6 +88,16 @@ export type LuckRitual = {
   at: number;
 };
 
+export type TokenSwapMode = "target" | "rotate";
+
+export type LastSwap = {
+  id: number;
+  playerId: string;
+  mode: TokenSwapMode;
+  targetId: string | null;
+  at: number;
+};
+
 export type GameState = {
   players: PlayerState[];
   currentPlayerId: string;
@@ -93,6 +108,8 @@ export type GameState = {
   lastAction: string;
   movableTokenIds: number[];
   lastMove: LastMove | null;
+  lastSwap: LastSwap | null;
+  swapUsed: Record<string, boolean>;
   luck: Record<string, PlayerLuck>;
   lastRoll: LastRoll | null;
   banter: BanterEvent | null;
@@ -100,6 +117,7 @@ export type GameState = {
   rollDeadline: number | null;
   blowOffered: boolean;
   holdUntil: number | null;
+  pendingPass: boolean;
 };
 
 export const PITY_THRESHOLD = 5;
@@ -134,6 +152,8 @@ export const DEFAULT_RULES: GameRules = {
   safeSquares: true,
   barriers: false,
   threeSixesForfeit: true,
+  tokenSwap: false,
+  speed: "normal",
 };
 
 export const COLOR_LABEL: Record<Color, string> = {

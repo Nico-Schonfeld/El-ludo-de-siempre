@@ -4,9 +4,12 @@ import { MAIN_PATH, START_INDEX, cellForProgress, trackIndex } from "./board";
 import {
   applyMove,
   applyRoll,
+  applyTokenSwap,
+  canUseTokenSwap,
   createGame,
   findCaptureThreats,
   resolveDice,
+  settlePendingPass,
 } from "./engine";
 import { attachBanter } from "./banter";
 import {
@@ -16,7 +19,7 @@ import {
   refuseBlow,
 } from "./luck-ritual";
 import { scoreLabel } from "./score";
-import { syncTurnClock } from "./turn-clock";
+import { hopDurationMs, moveHoldMs, syncTurnClock } from "./turn-clock";
 import { PITY_THRESHOLD } from "./types";
 import { pathBetween } from "./motion";
 import { DEFAULT_RULES, type PlayerState } from "./types";
@@ -54,7 +57,10 @@ describe("ludo engine", () => {
   it("needs a six to leave home", () => {
     const game = createGame([player("a", "green"), player("b", "blue")]);
     const afterFive = applyRoll(game, "a", 5, DEFAULT_RULES);
-    assert.equal(afterFive.currentPlayerId, "b");
+    assert.equal(afterFive.currentPlayerId, "a");
+    assert.equal(afterFive.dice, 5);
+    assert.equal(afterFive.pendingPass, true);
+    assert.equal(settlePendingPass(afterFive).currentPlayerId, "b");
     assert.equal(afterFive.players[0].tokens[0].progress, -1);
 
     const ready = applyRoll(game, "a", 6, DEFAULT_RULES);
@@ -68,7 +74,9 @@ describe("ludo engine", () => {
     const game = createGame([player("a", "green"), player("b", "blue")]);
     game.players[0].tokens[0].progress = 54;
     const tooFar = applyRoll(game, "a", 3, DEFAULT_RULES);
-    assert.equal(tooFar.currentPlayerId, "b");
+    assert.equal(tooFar.currentPlayerId, "a");
+    assert.equal(tooFar.pendingPass, true);
+    assert.equal(settlePendingPass(tooFar).currentPlayerId, "b");
 
     const exact = applyRoll(game, "a", 2, DEFAULT_RULES);
     const finished = applyMove(exact, "a", 0, DEFAULT_RULES);
@@ -96,9 +104,9 @@ describe("ludo engine", () => {
     let game = createGame([player("a", "green"), player("b", "blue")]);
 
     for (let i = 0; i < PITY_THRESHOLD; i += 1) {
-      game = applyRoll(game, "a", 2, DEFAULT_RULES);
+      game = settlePendingPass(applyRoll(game, "a", 2, DEFAULT_RULES));
       assert.equal(game.currentPlayerId, "b");
-      game = applyRoll(game, "b", 3, DEFAULT_RULES);
+      game = settlePendingPass(applyRoll(game, "b", 3, DEFAULT_RULES));
       assert.equal(game.currentPlayerId, "a");
     }
 
@@ -114,7 +122,7 @@ describe("ludo engine", () => {
     game.luck.a = { rollsWithoutSix: PITY_THRESHOLD, pityArmed: true };
 
     assert.equal(resolveDice(game, "a", () => 0), 1);
-    game = applyRoll(game, "a", 2, DEFAULT_RULES);
+    game = settlePendingPass(applyRoll(game, "a", 2, DEFAULT_RULES));
     assert.equal(game.luck.a.pityArmed, false);
     assert.equal(game.luck.a.rollsWithoutSix, 0);
   });
@@ -230,5 +238,71 @@ describe("ludo engine", () => {
     assert.equal(path.length, 6);
     assert.deepEqual(path[0], cellForProgress("green", 0, 0));
     assert.deepEqual(path[5], cellForProgress("green", 5, 0));
+  });
+
+  it("keeps the token swap off unless the table enables it", () => {
+    const game = createGame([player("a", "green"), player("b", "blue")]);
+    game.players[0].tokens[0].progress = 8;
+    assert.equal(canUseTokenSwap(game, "a", DEFAULT_RULES), false);
+    assert.throws(() => applyTokenSwap(game, "a", DEFAULT_RULES, "target", "b"));
+  });
+
+  it("swaps progress with a rival when a token starts the turn on a star", () => {
+    const rules = { ...DEFAULT_RULES, tokenSwap: true };
+    const game = createGame([player("a", "green"), player("b", "blue")]);
+    game.players[0].tokens[0].progress = 8;
+    game.players[1].tokens[0].progress = 40;
+    game.players[1].tokens[1].progress = 12;
+
+    assert.equal(canUseTokenSwap(game, "a", rules), true);
+    const swapped = applyTokenSwap(game, "a", rules, "target", "b");
+    assert.equal(swapped.players[0].tokens[0].progress, 40);
+    assert.equal(swapped.players[0].tokens[1].progress, 12);
+    assert.equal(swapped.players[1].tokens[0].progress, 8);
+    assert.equal(swapped.swapUsed.a, true);
+    assert.equal(swapped.currentPlayerId, "b");
+    assert.equal(canUseTokenSwap(swapped, "a", rules), false);
+  });
+
+  it("rotates every seat to the right and spends the only swap", () => {
+    const rules = { ...DEFAULT_RULES, tokenSwap: true };
+    const game = createGame([
+      player("a", "green"),
+      player("b", "yellow"),
+      player("c", "blue"),
+    ]);
+    game.players[0].tokens[0].progress = 8;
+    game.players[1].tokens[0].progress = 10;
+    game.players[2].tokens[0].progress = 20;
+
+    const rotated = applyTokenSwap(game, "a", rules, "rotate");
+    assert.equal(rotated.players[0].tokens[0].progress, 20);
+    assert.equal(rotated.players[1].tokens[0].progress, 8);
+    assert.equal(rotated.players[2].tokens[0].progress, 10);
+    assert.equal(rotated.currentPlayerId, "b");
+    assert.throws(() => applyTokenSwap(rotated, "a", rules, "rotate"));
+  });
+
+  it("blocks the token swap when nobody is standing on a star", () => {
+    const rules = { ...DEFAULT_RULES, tokenSwap: true };
+    const game = createGame([player("a", "green"), player("b", "blue")]);
+    game.players[0].tokens[0].progress = 4;
+    assert.equal(canUseTokenSwap(game, "a", rules), false);
+    assert.throws(() => applyTokenSwap(game, "a", rules, "rotate"));
+  });
+
+  it("makes fast hops shorter than the normal pace", () => {
+    const game = createGame([player("a", "green"), player("b", "blue")]);
+    game.lastMove = {
+      id: 1,
+      playerId: "a",
+      tokenId: 0,
+      from: 0,
+      to: 4,
+      captured: [],
+    };
+    assert.equal(hopDurationMs("normal"), 280);
+    assert.equal(hopDurationMs("fast"), 180);
+    assert.ok(moveHoldMs(game, "fast") < moveHoldMs(game, "normal"));
   });
 });

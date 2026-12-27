@@ -82,6 +82,8 @@ export function PlayerSeat({
   speechPlacement = "above",
   canAskBlow = false,
   onOpenBlow,
+  canSwap = false,
+  onOpenSwap,
   rollDeadline = null,
   themeId,
 }: {
@@ -99,6 +101,8 @@ export function PlayerSeat({
   speechPlacement?: "above" | "below";
   canAskBlow?: boolean;
   onOpenBlow?: () => void;
+  canSwap?: boolean;
+  onOpenSwap?: () => void;
   rollDeadline?: number | null;
   themeId?: string;
 }) {
@@ -213,6 +217,16 @@ export function PlayerSeat({
                 aria-label="Pedir que soplen"
               >
                 <FaWind className="size-5" />
+              </Button>
+            ) : null}
+            {canSwap ? (
+              <Button
+                type="button"
+                onClick={onOpenSwap}
+                className="h-10 rounded-full bg-[#ffcf5a] px-3 text-xs font-black text-[#3b2a1a] hover:bg-[#f0c14a]"
+                aria-label="Hacer el cambiazo"
+              >
+                Cambiazo
               </Button>
             ) : null}
           </div>

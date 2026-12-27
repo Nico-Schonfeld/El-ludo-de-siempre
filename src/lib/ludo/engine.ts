@@ -1,4 +1,4 @@
-import { SAFE_INDEXES, trackIndex } from "./board";
+import { SAFE_INDEXES, STAR_INDEXES, trackIndex } from "./board";
 import {
   type CapturedToken,
   type Color,
@@ -7,6 +7,7 @@ import {
   type PlayerLuck,
   type PlayerState,
   type TokenState,
+  type TokenSwapMode,
   FINISH_PROGRESS,
   LAST_HOME_PROGRESS,
   LAST_TRACK_PROGRESS,
@@ -35,6 +36,8 @@ export function createGame(players: PlayerState[]): GameState {
     lastAction: "Arrancó la partida. ¡A tirar el dado!",
     movableTokenIds: [],
     lastMove: null,
+    lastSwap: null,
+    swapUsed: Object.fromEntries(ordered.map((player) => [player.id, false])),
     luck: Object.fromEntries(
       ordered.map((player) => [player.id, emptyLuck()]),
     ),
@@ -44,6 +47,7 @@ export function createGame(players: PlayerState[]): GameState {
     rollDeadline: null,
     blowOffered: false,
     holdUntil: null,
+    pendingPass: false,
   };
 }
 
@@ -111,6 +115,9 @@ export function applyRoll(
   if (game.awaitingMove) {
     throw new Error("Primero tenés que mover una ficha.");
   }
+  if (game.pendingPass) {
+    throw new Error("Esperá a que se vea el dado.");
+  }
   if (dice < 1 || dice > 6) {
     throw new Error("El dado no es válido.");
   }
@@ -124,22 +131,20 @@ export function applyRoll(
   const pityUsed =
     dice === 6 && playerLuck(game, playerId).pityArmed && isStuckInYard(player);
   const luck = updateLuck(game, player, dice);
-  const lastRoll = { playerId, dice, pityUsed };
+  const lastRoll = { playerId, dice, pityUsed, at: Date.now() };
 
   if (rules.threeSixesForfeit && consecutiveSixes >= 3) {
-    return passTurn(
-      {
-        ...game,
-        dice,
-        consecutiveSixes: 0,
-        awaitingMove: false,
-        movableTokenIds: [],
-        luck,
-        lastRoll,
-        lastAction: `${player.name} sacó tres seises seguidos y pierde el turno.`,
-      },
-      playerId,
-    );
+    return {
+      ...game,
+      dice,
+      consecutiveSixes: 0,
+      awaitingMove: false,
+      movableTokenIds: [],
+      luck,
+      lastRoll,
+      pendingPass: true,
+      lastAction: `${player.name} sacó tres seises seguidos y pierde el turno.`,
+    };
   }
 
   const movableTokenIds = getLegalMoves(game, playerId, dice, rules);
@@ -153,6 +158,7 @@ export function applyRoll(
       movableTokenIds: [],
       luck,
       lastRoll,
+      pendingPass: false,
       lastAction: pityUsed
         ? `${player.name} recibió una mano de la suerte y sacó un 6, pero no puede mover.`
         : `${player.name} sacó un ${dice} y no puede mover.`,
@@ -165,7 +171,10 @@ export function applyRoll(
       };
     }
 
-    return passTurn(rolled, playerId);
+    return {
+      ...rolled,
+      pendingPass: true,
+    };
   }
 
   return {
@@ -176,6 +185,7 @@ export function applyRoll(
     movableTokenIds,
     luck,
     lastRoll,
+    pendingPass: false,
     lastAction: pityUsed
       ? `${player.name} recibió una mano de la suerte y sacó un 6. Elegí una ficha.`
       : `${player.name} sacó un ${dice}. Elegí una ficha.`,
@@ -468,7 +478,171 @@ function passTurn(game: GameState, playerId: string): GameState {
     movableTokenIds: [],
     consecutiveSixes: 0,
     lastAction: `${game.lastAction} Turno de ${next.name}.`,
+    pendingPass: false,
   };
+}
+
+export function settlePendingPass(game: GameState): GameState {
+  if (!game.pendingPass) return game;
+  if (game.winnerId) return { ...game, pendingPass: false };
+  return passTurn(game, game.currentPlayerId);
+}
+
+export function tokenIsOnStar(player: PlayerState, token: TokenState): boolean {
+  const index = trackIndex(player.color, token.progress);
+  return index != null && STAR_INDEXES.has(index);
+}
+
+export function hasTokenOnStar(game: GameState, playerId: string): boolean {
+  const player = game.players.find((entry) => entry.id === playerId);
+  return Boolean(player?.tokens.some((token) => tokenIsOnStar(player, token)));
+}
+
+export function canUseTokenSwap(
+  game: GameState,
+  playerId: string,
+  rules: GameRules,
+): boolean {
+  if (!rules.tokenSwap) return false;
+  if (game.winnerId || game.awaitingMove || game.pendingPass || game.luckRitual) {
+    return false;
+  }
+  if (game.currentPlayerId !== playerId) return false;
+  if (game.swapUsed?.[playerId]) return false;
+  return hasTokenOnStar(game, playerId);
+}
+
+function swapProgress(
+  players: PlayerState[],
+  fromId: string,
+  toId: string,
+): PlayerState[] {
+  const from = players.find((player) => player.id === fromId);
+  const to = players.find((player) => player.id === toId);
+  if (!from || !to) return players;
+  const fromProgress = from.tokens.map((token) => token.progress);
+  const toProgress = to.tokens.map((token) => token.progress);
+  return players.map((player) => {
+    if (player.id === fromId) {
+      return {
+        ...player,
+        tokens: player.tokens.map((token, index) => ({
+          ...token,
+          progress: toProgress[index] ?? token.progress,
+        })),
+      };
+    }
+    if (player.id === toId) {
+      return {
+        ...player,
+        tokens: player.tokens.map((token, index) => ({
+          ...token,
+          progress: fromProgress[index] ?? token.progress,
+        })),
+      };
+    }
+    return player;
+  });
+}
+
+function rotateProgressRight(players: PlayerState[]): PlayerState[] {
+  const snapshot = players.map((player) =>
+    player.tokens.map((token) => token.progress),
+  );
+  return players.map((player, index) => {
+    const incoming = snapshot[(index - 1 + players.length) % players.length];
+    return {
+      ...player,
+      tokens: player.tokens.map((token, tokenIndex) => ({
+        ...token,
+        progress: incoming[tokenIndex] ?? token.progress,
+      })),
+    };
+  });
+}
+
+export function applyTokenSwap(
+  game: GameState,
+  playerId: string,
+  rules: GameRules,
+  mode: TokenSwapMode,
+  targetId?: string,
+): GameState {
+  if (!rules.tokenSwap) {
+    throw new Error("El cambiazo no está activo en esta mesa.");
+  }
+  if (game.winnerId) {
+    throw new Error("La partida ya terminó.");
+  }
+  if (game.currentPlayerId !== playerId) {
+    throw new Error("No es tu turno.");
+  }
+  if (game.awaitingMove) {
+    throw new Error("Primero tenés que mover una ficha.");
+  }
+  if (game.pendingPass) {
+    throw new Error("Esperá a que se vea el dado.");
+  }
+  if (game.luckRitual) {
+    throw new Error("Esperá a que terminen de soplar.");
+  }
+  if (game.swapUsed?.[playerId]) {
+    throw new Error("Ya usaste tu cambiazo en esta partida.");
+  }
+  if (!hasTokenOnStar(game, playerId)) {
+    throw new Error("Para el cambiazo tenés que empezar el turno con una ficha en una estrella.");
+  }
+
+  const player = game.players.find((entry) => entry.id === playerId);
+  if (!player) {
+    throw new Error("No hay jugador activo.");
+  }
+
+  let nextPlayers = game.players;
+  let resolvedTarget: string | null = null;
+  let action = "";
+
+  if (mode === "rotate") {
+    nextPlayers = rotateProgressRight(game.players);
+    action = `${player.name} hizo la vuelta del cambiazo.`;
+  } else {
+    const rivalId = String(targetId ?? "");
+    const rival = game.players.find((entry) => entry.id === rivalId);
+    if (!rival || rival.id === playerId) {
+      throw new Error("Elegí a un rival para el cambiazo.");
+    }
+    nextPlayers = swapProgress(game.players, playerId, rival.id);
+    resolvedTarget = rival.id;
+    action = `${player.name} hizo el cambiazo con ${rival.name}.`;
+  }
+
+  const winner = nextPlayers.find((entry) =>
+    entry.tokens.every((token) => token.progress === FINISH_PROGRESS),
+  );
+
+  const swapped: GameState = {
+    ...game,
+    players: nextPlayers,
+    dice: null,
+    awaitingMove: false,
+    movableTokenIds: [],
+    consecutiveSixes: 0,
+    swapUsed: { ...game.swapUsed, [playerId]: true },
+    lastSwap: {
+      id: (game.lastSwap?.id ?? 0) + 1,
+      playerId,
+      mode,
+      targetId: resolvedTarget,
+      at: Date.now(),
+    },
+    lastAction: winner
+      ? `${action} ${winner.name} llevó sus 4 fichas a la meta y ganó.`
+      : action,
+    winnerId: winner?.id ?? null,
+  };
+
+  if (winner) return swapped;
+  return passTurn(swapped, playerId);
 }
 
 export function assignColors(count: number): Color[] {

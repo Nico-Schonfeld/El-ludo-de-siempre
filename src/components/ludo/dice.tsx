@@ -36,22 +36,34 @@ export function Dice({
   value,
   rolling,
   compact,
+  giant,
 }: {
   value: number | null;
   rolling?: boolean;
   compact?: boolean;
+  giant?: boolean;
 }) {
   const face = value ?? 1;
+  const showCube = Boolean(rolling);
   return (
     <div
-      className={cn("dice-scene", compact ? "is-compact" : "is-large")}
-      aria-label={value ? `Dado: ${value}` : "Tirar dado"}
+      className={cn(
+        "dice-scene",
+        compact ? "is-compact" : giant ? "is-giant" : "is-large",
+      )}
+      aria-label={value ? `Dado: ${value}` : "Dado sin tirar"}
     >
       {value == null && !rolling ? (
         <span className="dice-unknown">?</span>
-      ) : rolling ? (
+      ) : showCube ? (
         <span className="dice-tilt">
-          <span className="dice-cube is-rolling">
+          <span
+            className={cn(
+              "dice-cube",
+              rolling && "is-rolling",
+              rolling && giant && "is-looping",
+            )}
+          >
             <Face value={1} />
             <Face value={2} />
             <Face value={3} />

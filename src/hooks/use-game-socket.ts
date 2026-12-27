@@ -108,6 +108,11 @@ export function useGameSocket() {
       emitAck("move", { playerId, tokenId }),
     [emitAck],
   );
+  const tokenSwap = useCallback(
+    (playerId: string, mode: "target" | "rotate", targetId?: string) =>
+      emitAck("token_swap", { playerId, mode, targetId }),
+    [emitAck],
+  );
   const playAgain = useCallback(
     (playerId: string) => emitAck("play_again", { playerId }),
     [emitAck],
@@ -140,6 +145,7 @@ export function useGameSocket() {
     blow,
     refuseBlow,
     move,
+    tokenSwap,
     playAgain,
     sendChat,
     leaveRoom,

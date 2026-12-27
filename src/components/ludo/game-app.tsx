@@ -7,7 +7,13 @@ import { FaGlobe, FaRobot, FaUserFriends } from "react-icons/fa";
 import { HiChevronLeft, HiShare } from "react-icons/hi2";
 import { Button } from "@/components/ui/button";
 import { useGame } from "@/components/ludo/game-provider";
-import { COLOR_HEX, COLOR_LABEL, type Color, type GameRules } from "@/lib/ludo/types";
+import {
+  COLOR_HEX,
+  COLOR_LABEL,
+  type Color,
+  type GameRules,
+  type GameSpeed,
+} from "@/lib/ludo/types";
 import type { BoardThemeId } from "@/lib/ludo/themes";
 import {
   getProfileSnapshot,
@@ -27,7 +33,11 @@ import { ColorPicker } from "./color-picker";
 import { PlayTable } from "./play-table";
 import { ProfileEditor } from "./profile-editor";
 
-const RULE_LABELS: { key: keyof GameRules; label: string; hint: string }[] = [
+const RULE_LABELS: {
+  key: Exclude<keyof GameRules, "speed">;
+  label: string;
+  hint: string;
+}[] = [
   {
     key: "extraTurnOnSix",
     label: "El 6 da otro turno",
@@ -52,6 +62,11 @@ const RULE_LABELS: { key: keyof GameRules; label: string; hint: string }[] = [
     key: "threeSixesForfeit",
     label: "Tres seises pierden el turno",
     hint: "Evita turnos infinitos.",
+  },
+  {
+    key: "tokenSwap",
+    label: "Cambiazo",
+    hint: "Una vez por partida, si empezás el turno con una ficha en una estrella, podés cambiar el avance de las fichas.",
   },
 ];
 
@@ -209,6 +224,12 @@ export function GameApp({
         youAreHost={room.hostId === profile.playerId}
         onRoll={() => void socket.roll(profile.playerId)}
         onMove={(tokenId) => void socket.move(profile.playerId, tokenId)}
+        onTokenSwap={(mode, targetId) => {
+          void socket.tokenSwap(profile.playerId, mode, targetId).then((result) => {
+            if (!result.ok) socket.setError(result.error ?? "No se pudo hacer el cambiazo.");
+            else socket.setError(null);
+          });
+        }}
         onAgain={() => void socket.playAgain(profile.playerId)}
         onLeave={() => {
           leftRoomCode.current = room.code;
@@ -680,6 +701,38 @@ function Lobby({
       </button>
       {rulesOpen ? (
         <div className="grid gap-2">
+          <div className="rounded-2xl bg-white/10 px-3 py-3 ring-1 ring-white/10">
+            <p className="font-semibold">Velocidad</p>
+            <p className="text-sm text-white/65">
+              Normal deja el ritmo de ahora. Rápida mueve las fichas un poco más
+              rápido entre casillas.
+            </p>
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              {(
+                [
+                  { id: "normal", label: "Normal" },
+                  { id: "fast", label: "Rápida" },
+                ] as { id: GameSpeed; label: string }[]
+              ).map((option) => {
+                const selected = (room.rules.speed ?? "normal") === option.id;
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    disabled={!youAreHost}
+                    onClick={() => onRules({ ...room.rules, speed: option.id })}
+                    className={`h-10 rounded-xl text-sm font-black ${
+                      selected
+                        ? "bg-[#ffd36a] text-[#3b2a1a]"
+                        : "bg-white/10 text-white"
+                    } disabled:opacity-70`}
+                  >
+                    {option.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
           {RULE_LABELS.map((rule) => (
             <label
               key={rule.key}
@@ -688,7 +741,7 @@ function Lobby({
               <input
                 type="checkbox"
                 className="mt-1 size-4"
-                checked={room.rules[rule.key]}
+                checked={Boolean(room.rules[rule.key])}
                 disabled={!youAreHost}
                 onChange={(event) =>
                   onRules({ ...room.rules, [rule.key]: event.target.checked })

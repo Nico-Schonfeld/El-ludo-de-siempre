@@ -1,6 +1,17 @@
 import { SAFE_INDEXES, trackIndex } from "./board";
-import { getLegalMoves, inspectMoveCapture } from "./engine";
-import type { GameRules, GameState, PlayerState, TokenState } from "./types";
+import {
+  applyTokenSwap,
+  canUseTokenSwap,
+  getLegalMoves,
+  inspectMoveCapture,
+} from "./engine";
+import type {
+  GameRules,
+  GameState,
+  PlayerState,
+  TokenState,
+  TokenSwapMode,
+} from "./types";
 import {
   FINISH_PROGRESS,
   LAST_TRACK_PROGRESS,
@@ -14,9 +25,65 @@ export const BOT_AVATAR_ID = "dragon";
 export const BOT_ROLL_MS = 1800;
 export const BOT_MOVE_MS = 2100;
 export const BOT_BLOW_MS = 1600;
+export const BOT_SWAP_MS = 1700;
 
 export function isBotPlayerId(playerId: string) {
   return playerId.startsWith(BOT_PLAYER_ID_PREFIX);
+}
+
+function raceScore(player: PlayerState) {
+  return player.tokens.reduce((sum, token) => {
+    if (token.progress === FINISH_PROGRESS) return sum + 80;
+    if (token.progress < 0) return sum;
+    return sum + token.progress + 8;
+  }, 0);
+}
+
+export function chooseBotSwap(
+  game: GameState,
+  rules: GameRules,
+): { mode: TokenSwapMode; targetId?: string } | null {
+  const botId = game.currentPlayerId;
+  if (!canUseTokenSwap(game, botId, rules)) return null;
+
+  const bot = game.players.find((player) => player.id === botId);
+  if (!bot) return null;
+  const current = raceScore(bot);
+
+  let best: { mode: TokenSwapMode; targetId?: string; gain: number } | null =
+    null;
+
+  for (const rival of game.players) {
+    if (rival.id === botId) continue;
+    try {
+      const swapped = applyTokenSwap(game, botId, rules, "target", rival.id);
+      const nextBot = swapped.players.find((player) => player.id === botId);
+      const gain = (nextBot ? raceScore(nextBot) : current) - current;
+      if (!best || gain > best.gain) {
+        best = { mode: "target", targetId: rival.id, gain };
+      }
+    } catch {
+      // El rival no se puede elegir en este estado.
+    }
+  }
+
+  if (game.players.length > 2) {
+    try {
+      const rotated = applyTokenSwap(game, botId, rules, "rotate");
+      const nextBot = rotated.players.find((player) => player.id === botId);
+      const gain = (nextBot ? raceScore(nextBot) : current) - current;
+      if (!best || gain > best.gain) {
+        best = { mode: "rotate", gain };
+      }
+    } catch {
+      // La vuelta no aplica en este estado.
+    }
+  }
+
+  if (!best || best.gain < 18) return null;
+  return best.mode === "rotate"
+    ? { mode: "rotate" }
+    : { mode: "target", targetId: best.targetId };
 }
 
 export function chooseBotMove(
