@@ -207,10 +207,10 @@ describe("ludo engine", () => {
     assert.equal(refused.currentPlayerId, "a");
   });
 
-  it("starts a 10s roll clock and only sometimes offers a blow", () => {
+  it("starts a 15s roll clock and only sometimes offers a blow", () => {
     const game = createGame([player("a", "green"), player("b", "blue")]);
     const armed = syncTurnClock(game, 1000, () => 0.1);
-    assert.equal(armed.rollDeadline, 11_000);
+    assert.equal(armed.rollDeadline, 16_000);
     assert.equal(armed.blowOffered, false);
 
     armed.players[0].tokens[0].progress = 0;

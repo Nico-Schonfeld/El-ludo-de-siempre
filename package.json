@@ -1,6 +1,6 @@
 {
   "name": "el-ludo-de-siempre",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "scripts": {
     "dev": "concurrently -n web,game -c cyan,yellow \"next dev\" \"tsx watch server/index.ts\"",

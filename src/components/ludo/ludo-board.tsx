@@ -13,18 +13,21 @@ import {
 } from "@/lib/ludo/board";
 import { cellPercent, pathBetween } from "@/lib/ludo/motion";
 import { getTheme, type BoardTheme } from "@/lib/ludo/themes";
+import { TokenPiece } from "@/components/ludo/token-piece";
 import {
   type Color,
   type GameState,
   type PlayerState,
 } from "@/lib/ludo/types";
 import { FaCaretDown } from "react-icons/fa6";
-import { playSound } from "@/lib/sounds";
+import { playSound, type CaptureSound } from "@/lib/sounds";
 import { cn } from "@/lib/utils";
 
-const HOP_MS = 190;
+const HOP_MS = 280;
+const CAPTURE_STYLES = ["slam", "spin", "burst", "yeet"] as const;
+type CaptureStyle = (typeof CAPTURE_STYLES)[number];
 
-type TokenMood = "idle" | "attack" | "hit" | "flee";
+type TokenMood = "idle" | "attack" | "hit" | "flee" | "spin" | "burst" | "yeet";
 
 type TokenView = {
   key: string;
@@ -147,19 +150,20 @@ export function LudoBoard({
 
       if (move.captured.length > 0) {
         const landing = cellPercent(path[path.length - 1] ?? path[0]);
+        const captureStyle = CAPTURE_STYLES[move.id % CAPTURE_STYLES.length];
         setCinematic({ ...landing, phase: "zoom" });
-        await wait(reduced ? 80 : 280);
+        await wait(reduced ? 80 : 320);
 
         setViews((current) =>
           current.map((token) =>
             token.key === `${mover.id}-${move.tokenId}`
-              ? { ...token, mood: "attack", hopping: false }
+              ? { ...token, mood: attackMood(captureStyle), hopping: false }
               : token,
           ),
         );
-        await wait(reduced ? 60 : 180);
+        await wait(reduced ? 60 : 220);
 
-        playSound("capture");
+        playSound(captureSound(captureStyle));
         playSound("impact");
         onShakeRef.current?.();
         setCinematic({ ...landing, phase: "impact" });
@@ -169,11 +173,11 @@ export function LudoBoard({
               (captured) =>
                 token.key === `${captured.playerId}-${captured.tokenId}`,
             )
-              ? { ...token, mood: "hit", hopping: false }
+              ? { ...token, mood: hitMood(captureStyle), hopping: false }
               : token,
           ),
         );
-        await wait(reduced ? 80 : 280);
+        await wait(reduced ? 80 : 340);
 
         setCinematic({ ...landing, phase: "return" });
         for (const captured of move.captured) {
@@ -193,11 +197,11 @@ export function LudoBoard({
                 : token,
             ),
           );
-          await wait(reduced ? 120 : 460);
+          await wait(reduced ? 120 : 560);
         }
 
         setCinematic(null);
-        await wait(reduced ? 60 : 260);
+        await wait(reduced ? 60 : 320);
       }
 
       if (move.to === 56) {
@@ -273,6 +277,7 @@ export function LudoBoard({
                 className={cn(
                   "relative flex items-center justify-center border",
                   yard && "border-transparent",
+                  star && "star-cell",
                 )}
                 style={{
                   borderColor: `${theme.pathLine}b3`,
@@ -280,6 +285,7 @@ export function LudoBoard({
                     yard,
                     lane,
                     start,
+                    star,
                     center,
                     row,
                     col,
@@ -294,7 +300,10 @@ export function LudoBoard({
                   />
                 ) : null}
                 {star ? (
-                  <span className="text-[8px] sm:text-sm" style={{ color: theme.star }}>
+                  <span
+                    className="star-mark text-[15px] font-black leading-none sm:text-xl"
+                    style={{ color: theme.star }}
+                  >
                     ★
                   </span>
                 ) : null}
@@ -331,24 +340,23 @@ export function LudoBoard({
                   disabled={!token.movable}
                   onClick={() => onMove(token.tokenId)}
                   className={cn(
-                    "pointer-events-auto absolute border-[3px]",
-                    theme.tokenClass,
-                    stackedCount > 1 ? "size-[4.2%]" : "size-[5.4%]",
-                    token.movable && "z-10 animate-pulse ring-2 ring-[#ffcf5a]",
+                    "pointer-events-auto absolute border-0 bg-transparent p-0",
+                    stackedCount > 1 ? "size-[4.6%]" : "size-[6%]",
+                    token.movable && "z-10 animate-pulse",
                     token.hopping && "z-20 token-hop",
                     token.mood === "attack" && "z-30 token-attack",
                     token.mood === "hit" && "z-30 token-hit",
                     token.mood === "flee" && "z-30 token-flee",
+                    token.mood === "spin" && "z-30 token-spin",
+                    token.mood === "burst" && "z-30 token-burst",
+                    token.mood === "yeet" && "z-30 token-yeet",
                   )}
                   style={{
                     left: `${token.left + offset.dx}%`,
                     top: `${token.top + offset.dy}%`,
-                    background: `radial-gradient(circle at 35% 30%, #fff8, transparent 42%), ${theme.colors[token.player.color]}`,
-                    borderColor: theme.tokenBorder,
-                    boxShadow: theme.tokenShadow,
                     transform: "translate(-50%, -50%)",
                     transition: token.hopping
-                      ? `left ${token.mood === "flee" ? 420 : HOP_MS - 30}ms ease-out, top ${token.mood === "flee" ? 420 : HOP_MS - 30}ms ease-out`
+                      ? `left ${token.mood === "flee" ? 520 : HOP_MS - 30}ms ease-out, top ${token.mood === "flee" ? 520 : HOP_MS - 30}ms ease-out`
                       : undefined,
                   }}
                   aria-label={
@@ -356,7 +364,17 @@ export function LudoBoard({
                       ? `Ficha de ${token.player.name}, ${stackedCount} en esta casilla`
                       : `Ficha de ${token.player.name}`
                   }
-                />
+                >
+                  <TokenPiece
+                    color={theme.colors[token.player.color]}
+                    border={theme.tokenBorder}
+                    shadow={theme.tokenShadow}
+                    className={cn(
+                      "size-full",
+                      token.movable && "ring-2 ring-[#ffcf5a]",
+                    )}
+                  />
+                </button>
               </span>
             );
           })}
@@ -459,10 +477,32 @@ function isYardInner(row: number, col: number) {
   return localRow >= 1 && localRow <= 4 && localCol >= 1 && localCol <= 4;
 }
 
+function captureSound(style: CaptureStyle): CaptureSound {
+  if (style === "spin") return "captureSpin";
+  if (style === "burst") return "captureBurst";
+  if (style === "yeet") return "captureYeet";
+  return "captureSlam";
+}
+
+function attackMood(style: CaptureStyle): TokenMood {
+  if (style === "spin") return "spin";
+  if (style === "burst") return "burst";
+  if (style === "yeet") return "yeet";
+  return "attack";
+}
+
+function hitMood(style: CaptureStyle): TokenMood {
+  if (style === "spin") return "spin";
+  if (style === "burst") return "burst";
+  if (style === "yeet") return "yeet";
+  return "hit";
+}
+
 function cellBackground({
   yard,
   lane,
   start,
+  star,
   center,
   row,
   col,
@@ -471,6 +511,7 @@ function cellBackground({
   yard: Color | null;
   lane: Color | null;
   start: Color | null;
+  star: boolean;
   center: boolean;
   row: number;
   col: number;
@@ -486,5 +527,6 @@ function cellBackground({
   }
   if (lane) return theme.colors[lane];
   if (start) return theme.colors[start];
+  if (star) return theme.starFill;
   return theme.path;
 }

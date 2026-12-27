@@ -99,6 +99,7 @@ export type GameState = {
   luckRitual: LuckRitual | null;
   rollDeadline: number | null;
   blowOffered: boolean;
+  holdUntil: number | null;
 };
 
 export const PITY_THRESHOLD = 5;

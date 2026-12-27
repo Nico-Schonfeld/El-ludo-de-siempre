@@ -18,6 +18,7 @@ import { WinModal } from "@/components/ludo/win-modal";
 import { Button } from "@/components/ui/button";
 import { EMOJI_STREAK_MIN } from "@/lib/ludo/chat";
 import { getTheme } from "@/lib/ludo/themes";
+import { isHolding } from "@/lib/ludo/turn-clock";
 import type { ChatKind, ChatMessage, PlayerState, RoomState } from "@/lib/ludo/types";
 import { YARD_PROGRESS } from "@/lib/ludo/types";
 import {
@@ -134,7 +135,7 @@ export function PlayTable({
   const tableRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    const tick = window.setInterval(() => setNow(Date.now()), 1000);
+    const tick = window.setInterval(() => setNow(Date.now()), 200);
     return () => window.clearInterval(tick);
   }, []);
 
@@ -146,10 +147,10 @@ export function PlayTable({
     setRolling(true);
     if (!diceReveal) {
       playSound("dice");
-      window.setTimeout(() => playSound("result"), 280);
+      window.setTimeout(() => playSound("result"), 520);
     }
     if (game.dice === 6) playSound("six");
-    const timer = window.setTimeout(() => setRolling(false), 450);
+    const timer = window.setTimeout(() => setRolling(false), 780);
     return () => window.clearTimeout(timer);
   }, [game?.dice, game?.lastAction, diceReveal]);
 
@@ -248,11 +249,11 @@ export function PlayTable({
   const speeches = useMemo(() => {
     const map = new Map<string, string>();
     for (const message of room.messages) {
-      if (now - message.at < 4500 && message.kind !== "emoji") {
+      if (now - message.at < 7000 && message.kind !== "emoji") {
         map.set(message.playerId, message.text);
       }
     }
-    if (game?.banter && now - game.banter.at < 4200) {
+    if (game?.banter && now - game.banter.at < 7200) {
       map.set(game.banter.playerId, game.banter.text);
     }
     if (game?.luckRitual?.status === "waiting") {
@@ -262,7 +263,7 @@ export function PlayTable({
       );
     }
     return map;
-  }, [room.messages, game?.banter, game?.luckRitual, now]);
+  }, [room.messages, game, now]);
 
   if (!game) return null;
 
@@ -274,10 +275,12 @@ export function PlayTable({
   const winner = currentGame.players.find((player) => player.id === currentGame.winnerId);
   const ritual = currentGame.luckRitual;
   const ritualBusy = Boolean(ritual);
+  const holding = isHolding(currentGame, now);
   const canAskBlow =
     yourTurn &&
     !currentGame.awaitingMove &&
     !animating &&
+    !holding &&
     room.phase === "playing" &&
     !ritualBusy &&
     Boolean(you?.tokens.some((token) => token.progress !== YARD_PROGRESS)) &&
@@ -291,11 +294,17 @@ export function PlayTable({
     : null;
   const theme = getTheme(room.boardTheme);
   const hint =
-    yourTurn && currentGame.awaitingMove && !animating
-      ? "Tocá la ficha marcada para mover"
-      : ritual?.status === "waiting" && ritual.playerId === youId
-        ? "Esperando que soplen..."
-        : null;
+    holding
+      ? "Miren la jugada..."
+      : yourTurn && currentGame.awaitingMove && !animating
+        ? "Tocá la ficha marcada para mover"
+        : ritual?.status === "waiting" && ritual.playerId === youId
+          ? "Esperando que soplen..."
+          : current && !yourTurn
+            ? `Turno de ${current.name}`
+            : yourTurn
+              ? "¡Te toca tirar!"
+              : null;
 
   async function handleRoll() {
     await unlockAudio();
@@ -317,7 +326,12 @@ export function PlayTable({
         rolling={rolling}
         speech={player ? speeches.get(player.id) ?? null : null}
         canRoll={Boolean(
-          active && yourTurn && !currentGame.awaitingMove && !animating && !ritualBusy,
+          active &&
+            yourTurn &&
+            !currentGame.awaitingMove &&
+            !animating &&
+            !ritualBusy &&
+            !holding,
         )}
         luckArmed={Boolean(
           player &&
@@ -347,7 +361,7 @@ export function PlayTable({
       youId={youId}
       themeId={theme.id}
       onMove={(tokenId) => {
-        if (!animating) onMove(tokenId);
+        if (!animating && !holding) onMove(tokenId);
       }}
       onAnimatingChange={setAnimating}
       onShake={() => {
@@ -393,7 +407,7 @@ export function PlayTable({
           <p className="shrink-0 text-[11px] font-black">
             {room.mode === "bot" ? "Vs Bot" : `Sala ${room.code}`}
           </p>
-          <p className="min-w-0 flex-1 truncate text-[11px] font-semibold text-white/75">
+          <p className="min-w-0 flex-1 truncate text-[12px] font-black text-[#ffd36a] sm:text-sm">
             {winner ? `Ganó ${winner.name}` : currentGame.lastAction}
           </p>
           <Button
@@ -427,6 +441,14 @@ export function PlayTable({
           </Button>
         </div>
 
+        <div className="flex h-9 shrink-0 items-center justify-center px-3">
+          {hint ? (
+            <p className="game-toast pointer-events-none max-w-[min(90vw,320px)] rounded-full bg-black/70 px-4 py-1.5 text-center text-sm font-black text-[#ffd36a] shadow-lg">
+              {hint}
+            </p>
+          ) : null}
+        </div>
+
         {portrait ? (
           <div className="relative flex min-h-0 flex-1 flex-col px-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]">
             <div className="flex min-h-[4.6rem] shrink-0 items-start justify-between gap-1">
@@ -442,8 +464,8 @@ export function PlayTable({
                 <ScorePlaque players={currentGame.players} />
               </div>
             </div>
-            <div className="flex min-h-[5.4rem] shrink-0 items-end justify-end pb-14 pl-12">
-              {renderPlayer(you, "right", "above")}
+            <div className="flex min-h-[5.4rem] shrink-0 items-end justify-start pb-16 pr-14">
+              {renderPlayer(you, "left", "above")}
             </div>
           </div>
         ) : (
@@ -472,9 +494,9 @@ export function PlayTable({
           </div>
         )}
 
-        {hint ? (
-          <p className="game-toast pointer-events-none absolute bottom-[max(8.4rem,calc(env(safe-area-inset-bottom)+7.8rem))] left-1/2 z-30 max-w-[min(90vw,280px)] -translate-x-1/2 rounded-full bg-black/60 px-3 py-1.5 text-center text-xs font-bold text-[#ffd36a] shadow-lg">
-            {hint}
+        {game.banter && now - game.banter.at < 7200 ? (
+          <p className="banter-toast pointer-events-none absolute top-[max(5.6rem,calc(env(safe-area-inset-top)+5rem))] left-1/2 z-40 max-w-[min(92vw,420px)] -translate-x-1/2 rounded-3xl bg-[#fff4dc] px-4 py-2.5 text-center text-base font-black text-[#3b2a1a] shadow-xl ring-2 ring-[#ffd36a] sm:text-lg">
+            {game.banter.text}
           </p>
         ) : null}
 
@@ -519,7 +541,6 @@ export function PlayTable({
       <ChatDock
         messages={room.messages}
         error={error}
-        portrait={portrait}
         onSend={(kind, text) => {
           playSound(kind === "text" ? "chat" : kind === "emoji" ? "emoji" : "taunt");
           onChat(kind, text);

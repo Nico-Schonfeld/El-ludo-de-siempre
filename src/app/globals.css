@@ -226,6 +226,55 @@
     linear-gradient(180deg, rgba(255, 236, 170, 0.12), transparent 45%);
 }
 
+.play-table-candy {
+  background-color: #5b1d4a;
+  background-image:
+    radial-gradient(circle at 18% 20%, rgba(255, 138, 212, 0.28), transparent 26%),
+    radial-gradient(circle at 82% 78%, rgba(255, 209, 102, 0.22), transparent 24%),
+    repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.05) 0 10px, transparent 10px 20px);
+}
+
+.play-table-jungle {
+  background-color: #12351f;
+  background-image:
+    radial-gradient(circle at 20% 10%, rgba(124, 179, 66, 0.28), transparent 28%),
+    radial-gradient(circle at 80% 80%, rgba(46, 139, 58, 0.24), transparent 26%),
+    repeating-linear-gradient(120deg, rgba(255, 255, 255, 0.04) 0 12px, transparent 12px 24px);
+}
+
+.play-table-galaxy {
+  background-color: #090616;
+  background-image:
+    radial-gradient(circle at 20% 20%, rgba(201, 166, 255, 0.22), transparent 24%),
+    radial-gradient(circle at 80% 70%, rgba(122, 167, 255, 0.18), transparent 26%),
+    radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.08) 1px, transparent 1.5px);
+  background-size: auto, auto, 22px 22px;
+}
+
+.play-table-desert {
+  background-color: #6b3a1f;
+  background-image:
+    radial-gradient(circle at 80% 10%, rgba(255, 196, 120, 0.28), transparent 24%),
+    linear-gradient(180deg, rgba(255, 220, 160, 0.12), transparent 50%),
+    repeating-linear-gradient(90deg, rgba(255, 220, 170, 0.05) 0 14px, transparent 14px 28px);
+}
+
+.play-table-ocean {
+  background-color: #063447;
+  background-image:
+    radial-gradient(circle at 15% 20%, rgba(61, 184, 212, 0.28), transparent 26%),
+    radial-gradient(circle at 85% 80%, rgba(255, 255, 255, 0.1), transparent 24%),
+    repeating-linear-gradient(180deg, rgba(255, 255, 255, 0.05) 0 8px, transparent 8px 18px);
+}
+
+.play-table-retro {
+  background-color: #1a1028;
+  background-image:
+    linear-gradient(rgba(255, 79, 216, 0.08) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0, 229, 255, 0.08) 1px, transparent 1px);
+  background-size: 24px 24px, 24px 24px;
+}
+
 .home-menu {
   background:
     radial-gradient(circle at 50% -10%, rgba(255, 211, 106, 0.18), transparent 36%),
@@ -324,8 +373,154 @@
 }
 
 .token-hop {
-  animation: token-hop 190ms ease-out;
+  animation: token-hop 280ms ease-out;
 }
+
+.star-mark {
+  text-shadow:
+    0 0 0 #fff,
+    0 1px 0 rgba(0, 0, 0, 0.45),
+    0 0 10px rgba(255, 220, 90, 0.95);
+}
+
+.star-cell {
+  box-shadow: inset 0 0 0 1.5px rgba(120, 72, 8, 0.45);
+}
+
+.dice-scene {
+  position: relative;
+  display: grid;
+  place-items: center;
+  perspective: 280px;
+}
+
+.dice-scene.is-compact {
+  width: 54px;
+  height: 54px;
+}
+
+.dice-tilt {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  place-items: center;
+  transform: rotateX(-18deg) rotateY(22deg);
+  transform-style: preserve-3d;
+}
+
+.dice-scene.is-large {
+  width: 88px;
+  height: 88px;
+}
+
+.dice-unknown,
+.dice-flat {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  place-items: center;
+  border-radius: 14px;
+  background: #fff;
+  color: #3b2a1a;
+  font-size: 1.15rem;
+  font-weight: 900;
+  box-shadow: 0 6px 0 #d7c4a3;
+}
+
+.dice-flat {
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  padding: 16%;
+}
+
+.dice-cube {
+  position: relative;
+  width: 68%;
+  height: 68%;
+  transform-style: preserve-3d;
+  transition: transform 420ms ease;
+}
+
+.dice-cube.is-rolling {
+  animation: dice-tumble 780ms linear;
+}
+
+.dice-face {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  padding: 14%;
+  border-radius: 16%;
+  background: linear-gradient(145deg, #fffef8, #f3e6cc);
+  box-shadow: inset 0 0 0 2px #ead9b8;
+  backface-visibility: hidden;
+}
+
+.dice-face-1 { transform: rotateY(0deg) translateZ(16px); }
+.dice-face-6 { transform: rotateY(180deg) translateZ(16px); }
+.dice-face-3 { transform: rotateY(90deg) translateZ(16px); }
+.dice-face-4 { transform: rotateY(-90deg) translateZ(16px); }
+.dice-face-2 { transform: rotateX(90deg) translateZ(16px); }
+.dice-face-5 { transform: rotateX(-90deg) translateZ(16px); }
+
+.dice-scene.is-large .dice-face-1 { transform: rotateY(0deg) translateZ(30px); }
+.dice-scene.is-large .dice-face-6 { transform: rotateY(180deg) translateZ(30px); }
+.dice-scene.is-large .dice-face-3 { transform: rotateY(90deg) translateZ(30px); }
+.dice-scene.is-large .dice-face-4 { transform: rotateY(-90deg) translateZ(30px); }
+.dice-scene.is-large .dice-face-2 { transform: rotateX(90deg) translateZ(30px); }
+.dice-scene.is-large .dice-face-5 { transform: rotateX(-90deg) translateZ(30px); }
+
+.dice-pip {
+  width: 42%;
+  height: 42%;
+  margin: auto;
+  border-radius: 999px;
+  background: transparent;
+}
+
+.dice-pip.is-on {
+  background: #3b2a1a;
+}
+
+@keyframes dice-tumble {
+  0% { transform: rotateX(0deg) rotateY(0deg) rotateZ(0deg); }
+  100% { transform: rotateX(720deg) rotateY(540deg) rotateZ(180deg); }
+}
+
+.token-piece {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  background:
+    radial-gradient(circle at 35% 30%, #fff8, transparent 42%),
+    var(--token-color);
+  border: 2.5px solid var(--token-border);
+  box-shadow: var(--token-shadow);
+}
+
+@keyframes token-spin {
+  0% { transform: translate(-50%, -50%) rotate(0deg) scale(1); }
+  100% { transform: translate(-50%, -50%) rotate(360deg) scale(1.15); }
+}
+
+@keyframes token-burst {
+  0% { transform: translate(-50%, -50%) scale(1); filter: brightness(1); }
+  40% { transform: translate(-50%, -50%) scale(1.45); filter: brightness(1.7); }
+  100% { transform: translate(-50%, -50%) scale(0.7); filter: brightness(1.1); }
+}
+
+@keyframes token-yeet {
+  0% { transform: translate(-50%, -50%) rotate(0deg); }
+  40% { transform: translate(-30%, -90%) rotate(25deg) scale(1.2); }
+  100% { transform: translate(-50%, -50%) rotate(-18deg) scale(0.9); }
+}
+
+.token-spin { animation: token-spin 340ms ease-in-out; }
+.token-burst { animation: token-burst 340ms ease-out; }
+.token-yeet { animation: token-yeet 340ms ease-out; }
 
 .token-count {
   height: 18px;
@@ -375,7 +570,7 @@
 }
 
 .banter-toast {
-  animation: banter-toast 4.2s ease-in-out forwards;
+  animation: banter-toast 7.2s ease-in-out forwards;
 }
 
 .luck-spark {
@@ -394,7 +589,7 @@
   min-height: 0;
   width: 100%;
   height: 100%;
-  padding-top: 1.7rem;
+  padding-top: 2.8rem;
 }
 
 .board-stage {
@@ -432,7 +627,7 @@
 
 @media (max-height: 520px) {
   .play-board-slot {
-    padding-top: 1.4rem;
+    padding-top: 2.2rem;
   }
 
   .score-plaque {
@@ -854,11 +1049,11 @@
 @keyframes game-toast {
   from {
     opacity: 0;
-    transform: translate(-50%, 8px);
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
-    transform: translate(-50%, 0);
+    transform: translateY(0);
   }
 }
 
@@ -878,7 +1073,11 @@
   .token-attack,
   .token-hit,
   .token-flee,
+  .token-spin,
+  .token-burst,
+  .token-yeet,
   .dice-roll,
+  .dice-cube.is-rolling,
   .float-emoji,
   .confetti-piece,
   .screen-shake,

@@ -1,14 +1,23 @@
-export const CHAT_EMOJIS = ["🤣", "😈", "🤬", "😡", "😁", "👍", "🤪", "🙄"] as const;
+export const CHAT_EMOJIS = [
+  "🤣",
+  "😈",
+  "🤬",
+  "😡",
+  "😁",
+  "👍",
+  "🤪",
+  "🙄",
+] as const;
 
 export const EMOJI_STREAK_MIN = 6;
 
 export const TAUNTS = [
-  "¡Jaja!",
-  "¡Uy!",
-  "¡Qué suerte!",
+  "¡Jaja qué hacé!",
+  "¡Uh mirá vos!",
+  "¡Qué potra!",
   "¡Te comí!",
   "¡Casi!",
-  "¡Vamos!",
+  "¡Vamos de una!",
   "¡Miedo!",
   "¡Otra vez!",
 ] as const;
@@ -16,17 +25,19 @@ export const TAUNTS = [
 export const BLOW_ACCEPT_LINE = "A ver si te doy suerte";
 
 export const BLOW_REJECT_LINES = [
-  "Volaa ni loco",
-  "Ni en pedo",
-  "Sopla vos que te pensas",
-  "Mi suerte no la comparto",
+  "Ni en pedo, loco",
+  "Volaaa ni en pedo",
+  "JAJAJA no.",
+  "Soplá vos",
+  "Mi suerte no la presto",
+  "Andá a pedirle a otro",
 ] as const;
 
 export function blowAskLine(needed: number, seed: number) {
   const lines = [
-    `¡Soplá, así me sale el ${needed}!`,
-    "Soplá, así me sale mi número.",
-    `Dale, soplá que necesito el ${needed}.`,
+    `¡Soplá che así me sale el ${needed}!`,
+    "Soplá loco así me sale mi número.",
+    `Dale soplá que necesito el ${needed}.`,
   ];
   return lines[Math.abs(seed) % lines.length];
 }

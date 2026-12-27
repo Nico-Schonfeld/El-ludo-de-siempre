@@ -89,7 +89,7 @@ export function BoardCarousel({
         </p>
       ) : (
         <p className="mt-2 text-center text-[11px] font-semibold text-white/60">
-          Cambia el tablero, las fichas y la mesa. Las reglas siguen iguales.
+          Cambia el tablero y el fondo de la mesa. Las reglas siguen iguales.
         </p>
       )}
     </div>

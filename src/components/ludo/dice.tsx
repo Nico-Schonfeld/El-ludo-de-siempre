@@ -11,6 +11,27 @@ const PIPS: Record<number, number[]> = {
   6: [0, 2, 3, 5, 6, 8],
 };
 
+function Pips({ value }: { value: number }) {
+  return (
+    <>
+      {Array.from({ length: 9 }, (_, index) => (
+        <span
+          key={index}
+          className={cn("dice-pip", PIPS[value].includes(index) && "is-on")}
+        />
+      ))}
+    </>
+  );
+}
+
+function Face({ value }: { value: number }) {
+  return (
+    <span className={`dice-face dice-face-${value}`}>
+      <Pips value={value} />
+    </span>
+  );
+}
+
 export function Dice({
   value,
   rolling,
@@ -20,31 +41,29 @@ export function Dice({
   rolling?: boolean;
   compact?: boolean;
 }) {
-  const face = value ?? 0;
+  const face = value ?? 1;
   return (
     <div
-      className={cn(
-        "grid grid-cols-3 grid-rows-3 rounded-2xl bg-white shadow-[0_6px_0_#d7c4a3] ring-2 ring-[#ead9b8]",
-        compact ? "size-12 gap-0.5 p-1.5" : "size-20 gap-1 p-2",
-        rolling && "dice-roll",
-      )}
+      className={cn("dice-scene", compact ? "is-compact" : "is-large")}
       aria-label={value ? `Dado: ${value}` : "Tirar dado"}
     >
-      {value == null ? (
-        <span className="col-span-3 row-span-3 grid place-items-center text-lg font-black text-[#3b2a1a]">
-          ?
+      {value == null && !rolling ? (
+        <span className="dice-unknown">?</span>
+      ) : rolling ? (
+        <span className="dice-tilt">
+          <span className="dice-cube is-rolling">
+            <Face value={1} />
+            <Face value={2} />
+            <Face value={3} />
+            <Face value={4} />
+            <Face value={5} />
+            <Face value={6} />
+          </span>
         </span>
       ) : (
-        Array.from({ length: 9 }, (_, index) => (
-          <span
-            key={index}
-            className={cn(
-              "m-auto rounded-full",
-              compact ? "size-1.5" : "size-3",
-              PIPS[face].includes(index) ? "bg-[#3b2a1a]" : "bg-transparent",
-            )}
-          />
-        ))
+        <span className="dice-flat">
+          <Pips value={face} />
+        </span>
       )}
     </div>
   );

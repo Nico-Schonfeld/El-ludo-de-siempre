@@ -6,7 +6,7 @@ Juego de Ludo online. Podés jugar con amigos en una sala de 2 a 4 personas, o u
 
 1. Elegí nombre y avatar.
 2. Entrá a **Jugar con amigos** para crear una sala o unirte con una clave, o a **Jugar contra un Bot** para una partida solo.
-3. En las salas con amigos, el anfitrión puede cambiar las reglas y el tablero antes de empezar.
+3. En las salas con amigos, cada jugador elige su color. Un color no se puede repetir. El anfitrión puede cambiar las reglas y el tablero antes de empezar.
 4. Tirá el dado, mové una ficha y llevá las 4 a la meta.
 
 Gana quien llega primero con las 4 fichas al centro del tablero.
@@ -42,8 +42,8 @@ El anfitrión las prende o apaga en el lobby. Por defecto vienen así:
 - Chat, emojis y cargadas durante la partida
 - Pedido de suerte: podés pedirle a los demás que soplen el dado
 - Mano de la suerte si te quedás mucho tiempo sin sacar un 6 con las fichas en casa
-- Reloj de turno de 10 segundos para tirar
-- Temas de tablero: clásico, futuro, madera, invierno y verano
+- Reloj de turno de 15 segundos para tirar
+- Temas de tablero: clásico, futuro, madera, invierno, verano, dulce, selva, galaxia, desierto, océano y retro
 - Instalable como app en el celular
 
 El perfil y el asiento se guardan en el navegador. Las salas viven en memoria del servidor: si reiniciás el proceso de partidas, hay que crear una sala nueva.

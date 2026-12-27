@@ -7,7 +7,7 @@ import { FaGlobe, FaRobot, FaUserFriends } from "react-icons/fa";
 import { HiChevronLeft, HiShare } from "react-icons/hi2";
 import { Button } from "@/components/ui/button";
 import { useGame } from "@/components/ludo/game-provider";
-import { type GameRules } from "@/lib/ludo/types";
+import { COLOR_HEX, COLOR_LABEL, type Color, type GameRules } from "@/lib/ludo/types";
 import type { BoardThemeId } from "@/lib/ludo/themes";
 import {
   getProfileSnapshot,
@@ -23,6 +23,7 @@ import { InstallAppButton } from "@/components/install-app-button";
 import { GAME_VERSION, SITE_NAME } from "@/lib/site";
 import { AvatarBadge } from "./avatar-badge";
 import { BoardCarousel } from "./board-carousel";
+import { ColorPicker } from "./color-picker";
 import { PlayTable } from "./play-table";
 import { ProfileEditor } from "./profile-editor";
 
@@ -332,6 +333,12 @@ export function GameApp({
             onCopy={() => void copyInvite()}
             onOpenProfile={() => setProfileOpen(true)}
             onTheme={(theme) => void socket.setTheme(profile.playerId, theme)}
+            onColor={(color) => {
+              void socket.setColor(profile.playerId, color).then((result) => {
+                if (!result.ok) socket.setError(result.error ?? "No se pudo elegir el color.");
+                else socket.setError(null);
+              });
+            }}
             onRules={(rules) => void socket.setRules(profile.playerId, rules)}
             onStart={() => void socket.startGame(profile.playerId)}
           />
@@ -567,6 +574,7 @@ function Lobby({
   onCopy,
   onOpenProfile,
   onTheme,
+  onColor,
   onRules,
   onStart,
 }: {
@@ -577,6 +585,7 @@ function Lobby({
   onCopy: () => void;
   onOpenProfile: () => void;
   onTheme: (theme: BoardThemeId) => void;
+  onColor: (color: Color) => void;
   onRules: (rules: GameRules) => void;
   onStart: () => void;
 }) {
@@ -618,11 +627,19 @@ function Lobby({
             className="flex items-center gap-2 rounded-2xl bg-white/10 px-2 py-2 ring-1 ring-white/10"
           >
             <AvatarBadge avatarId={player.avatarId} />
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-black">{player.name}</p>
               <p className="text-[11px] text-white/65">
                 {player.id === room.hostId ? "Anfitrión" : "Jugador"}
                 {player.connected ? "" : " · reconectando"}
+              </p>
+              <p className="mt-1 flex items-center gap-1.5 text-[11px] font-black">
+                <span
+                  className="size-3 rounded-full ring-2 ring-white/40"
+                  style={{ background: COLOR_HEX[player.color] }}
+                />
+                {COLOR_LABEL[player.color]}
+                {player.id === profile.playerId ? " · tuyo" : ""}
               </p>
             </div>
           </div>
@@ -636,6 +653,17 @@ function Lobby({
           </div>
         ))}
       </div>
+
+      <ColorPicker
+        value={
+          room.players.find((player) => player.id === profile.playerId)?.color ??
+          "green"
+        }
+        taken={room.players
+          .filter((player) => player.id !== profile.playerId)
+          .map((player) => ({ color: player.color, name: player.name }))}
+        onChange={onColor}
+      />
 
       <BoardCarousel
         value={room.boardTheme ?? "classic"}

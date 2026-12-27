@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { io, type Socket } from "socket.io-client";
 import { getGameServerUrl } from "@/lib/game-url";
-import type { ChatKind, GameRules, RoomState } from "@/lib/ludo/types";
+import type { ChatKind, Color, GameRules, RoomState } from "@/lib/ludo/types";
 import type { PlayerProfile } from "@/lib/profile";
 
 type Ack = { ok: boolean; error?: string; code?: string; dice?: number };
@@ -77,6 +77,11 @@ export function useGameSocket() {
       emitAck("set_theme", { playerId, boardTheme }),
     [emitAck],
   );
+  const setColor = useCallback(
+    (playerId: string, color: Color) =>
+      emitAck("set_color", { playerId, color }),
+    [emitAck],
+  );
   const startGame = useCallback(
     (playerId: string) => emitAck("start_game", { playerId }),
     [emitAck],
@@ -128,6 +133,7 @@ export function useGameSocket() {
     updateProfile,
     setRules,
     setTheme,
+    setColor,
     startGame,
     roll,
     askBlow,

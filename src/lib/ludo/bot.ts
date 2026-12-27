@@ -11,9 +11,9 @@ import {
 export const BOT_PLAYER_ID_PREFIX = "bot-";
 export const BOT_NAME = "Bot";
 export const BOT_AVATAR_ID = "dragon";
-export const BOT_ROLL_MS = 1100;
-export const BOT_MOVE_MS = 1500;
-export const BOT_BLOW_MS = 1300;
+export const BOT_ROLL_MS = 1800;
+export const BOT_MOVE_MS = 2100;
+export const BOT_BLOW_MS = 1600;
 
 export function isBotPlayerId(playerId: string) {
   return playerId.startsWith(BOT_PLAYER_ID_PREFIX);

@@ -1,3 +1,9 @@
+export type CaptureSound =
+  | "captureSlam"
+  | "captureSpin"
+  | "captureBurst"
+  | "captureYeet";
+
 type SoundName =
   | "dice"
   | "result"
@@ -5,6 +11,10 @@ type SoundName =
   | "leave"
   | "six"
   | "capture"
+  | "captureSlam"
+  | "captureSpin"
+  | "captureBurst"
+  | "captureYeet"
   | "impact"
   | "returnYard"
   | "home"
@@ -208,9 +218,29 @@ export function playSound(name: SoundName) {
     tone(ctx, 784, 0.16, "sine", 0.07, 0.2);
     return;
   }
-  if (name === "capture") {
+  if (name === "capture" || name === "captureSlam") {
     tone(ctx, 420, 0.12, "sawtooth", 0.045);
     tone(ctx, 220, 0.18, "sawtooth", 0.045, 0.08);
+    tone(ctx, 110, 0.2, "square", 0.04, 0.12);
+    return;
+  }
+  if (name === "captureSpin") {
+    tone(ctx, 520, 0.08, "triangle", 0.04);
+    tone(ctx, 390, 0.08, "triangle", 0.04, 0.07);
+    tone(ctx, 260, 0.12, "sawtooth", 0.045, 0.14);
+    tone(ctx, 160, 0.16, "sawtooth", 0.04, 0.22);
+    return;
+  }
+  if (name === "captureBurst") {
+    tone(ctx, 180, 0.08, "square", 0.05);
+    tone(ctx, 720, 0.1, "triangle", 0.04, 0.04);
+    tone(ctx, 240, 0.18, "sawtooth", 0.045, 0.1);
+    return;
+  }
+  if (name === "captureYeet") {
+    tone(ctx, 300, 0.08, "sine", 0.045);
+    tone(ctx, 480, 0.1, "sine", 0.04, 0.06);
+    tone(ctx, 180, 0.2, "triangle", 0.05, 0.14);
     return;
   }
   if (name === "impact") {

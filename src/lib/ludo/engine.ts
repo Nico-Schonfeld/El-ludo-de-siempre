@@ -32,7 +32,7 @@ export function createGame(players: PlayerState[]): GameState {
     consecutiveSixes: 0,
     awaitingMove: false,
     winnerId: null,
-    lastAction: "La partida comenzó. ¡A tirar el dado!",
+    lastAction: "Arrancó la partida. ¡A tirar el dado!",
     movableTokenIds: [],
     lastMove: null,
     luck: Object.fromEntries(
@@ -43,6 +43,7 @@ export function createGame(players: PlayerState[]): GameState {
     luckRitual: null,
     rollDeadline: null,
     blowOffered: false,
+    holdUntil: null,
   };
 }
 
@@ -271,7 +272,7 @@ export function applyMove(
       ? `${player.name} sacó una ficha de casa.`
       : `${player.name} avanzó ${dice} casilleros.`,
   ];
-  if (captured) actionParts.push("¡Comió una ficha rival!");
+  if (captured) actionParts.push("¡Se comió una ficha rival!");
   if (nextProgress === FINISH_PROGRESS) {
     actionParts.push("Una ficha llegó a la meta.");
   }

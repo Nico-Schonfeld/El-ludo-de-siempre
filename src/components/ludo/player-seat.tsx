@@ -5,6 +5,7 @@ import { FaWind } from "react-icons/fa6";
 import { HiSparkles } from "react-icons/hi2";
 import { AvatarBadge } from "@/components/ludo/avatar-badge";
 import { Dice } from "@/components/ludo/dice";
+import { TokenPiece } from "@/components/ludo/token-piece";
 import { Button } from "@/components/ui/button";
 import { finishedTokenIds } from "@/lib/ludo/score";
 import { getTheme } from "@/lib/ludo/themes";
@@ -22,35 +23,35 @@ function DiceTimer({
   if (deadline == null) return children;
   const remaining = Math.max(0, deadline - Date.now());
   const elapsed = Math.min(ROLL_TIMEOUT_MS, ROLL_TIMEOUT_MS - remaining);
-  const perimeter = 168;
+  const perimeter = 176;
 
   return (
-    <span className="relative inline-grid place-items-center p-[3px]">
+    <span className="relative inline-grid place-items-center p-[5px]">
       <svg
         className="pointer-events-none absolute inset-0 size-full"
-        viewBox="0 0 54 54"
+        viewBox="0 0 58 58"
         aria-hidden
       >
         <rect
-          x="2.5"
-          y="2.5"
-          width="49"
-          height="49"
-          rx="14"
+          x="3.5"
+          y="3.5"
+          width="51"
+          height="51"
+          rx="15"
           fill="none"
-          stroke="rgba(255,255,255,0.18)"
-          strokeWidth="3"
+          stroke="rgba(255,80,80,0.28)"
+          strokeWidth="6"
         />
         <rect
           className="dice-timer-progress"
-          x="2.5"
-          y="2.5"
-          width="49"
-          height="49"
-          rx="14"
+          x="3.5"
+          y="3.5"
+          width="51"
+          height="51"
+          rx="15"
           fill="none"
-          stroke={remaining < 3000 ? "#ff7a59" : "#ffd36a"}
-          strokeWidth="3"
+          stroke="#ff2d2d"
+          strokeWidth="6"
           strokeLinecap="round"
           strokeDasharray={perimeter}
           strokeDashoffset={(elapsed / ROLL_TIMEOUT_MS) * perimeter}
@@ -131,7 +132,7 @@ export function PlayerSeat({
       {speech ? (
         <div
           className={cn(
-            "speech-bubble absolute z-30 max-w-[min(46vw,190px)] rounded-2xl bg-white px-2.5 py-1.5 text-center text-[11px] font-black text-[#1b2b4a] shadow-lg sm:text-xs",
+            "speech-bubble absolute z-30 max-w-[min(72vw,240px)] rounded-2xl bg-white px-3 py-2 text-center text-sm font-black text-[#1b2b4a] shadow-lg sm:text-base",
             align === "left" ? "left-1 speech-left" : "right-1 speech-right",
             speechPlacement === "below"
               ? "speech-below top-[calc(100%+6px)]"
@@ -165,18 +166,12 @@ export function PlayerSeat({
             aria-label={`${finished} fichas en meta`}
           >
             {trophies.map((tokenId) => (
-              <span
+              <TokenPiece
                 key={tokenId}
-                className={cn(
-                  "trophy-token border-[2.5px]",
-                  theme.tokenClass,
-                  compact ? "size-3.5" : "size-4",
-                )}
-                style={{
-                  background: `radial-gradient(circle at 35% 30%, #fff8, transparent 42%), ${color}`,
-                  borderColor: theme.tokenBorder,
-                  boxShadow: theme.tokenShadow,
-                }}
+                color={color}
+                border={theme.tokenBorder}
+                shadow={theme.tokenShadow}
+                className={cn("trophy-token", compact ? "size-3.5" : "size-4")}
               />
             ))}
           </div>
