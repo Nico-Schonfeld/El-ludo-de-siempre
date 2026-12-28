@@ -55,6 +55,7 @@ export function chooseBotSwap(
 
   for (const rival of game.players) {
     if (rival.id === botId) continue;
+    if ((game.placements ?? []).includes(rival.id)) continue;
     try {
       const swapped = applyTokenSwap(game, botId, rules, "target", rival.id);
       const nextBot = swapped.players.find((player) => player.id === botId);

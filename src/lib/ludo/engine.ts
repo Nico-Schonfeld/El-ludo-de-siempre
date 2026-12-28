@@ -33,6 +33,7 @@ export function createGame(players: PlayerState[]): GameState {
     consecutiveSixes: 0,
     awaitingMove: false,
     winnerId: null,
+    placements: [],
     lastAction: "Arrancó la partida. ¡A tirar el dado!",
     movableTokenIds: [],
     lastMove: null,
@@ -111,6 +112,9 @@ export function applyRoll(
   }
   if (game.currentPlayerId !== playerId) {
     throw new Error("No es tu turno.");
+  }
+  if (playerHasFinished(game, playerId)) {
+    throw new Error("Ya terminaste la partida.");
   }
   if (game.awaitingMove) {
     throw new Error("Primero tenés que mover una ficha.");
@@ -204,6 +208,9 @@ export function applyMove(
   if (game.currentPlayerId !== playerId) {
     throw new Error("No es tu turno.");
   }
+  if (playerHasFinished(game, playerId)) {
+    throw new Error("Ya terminaste la partida.");
+  }
   if (!game.awaitingMove || game.dice == null) {
     throw new Error("Primero tenés que tirar el dado.");
   }
@@ -288,16 +295,17 @@ export function applyMove(
   }
 
   if (finished) {
-    return {
-      ...game,
-      players: nextPlayers,
-      dice,
-      awaitingMove: false,
-      movableTokenIds: [],
-      winnerId: playerId,
-      lastAction: `${player.name} llevó sus 4 fichas a la meta y ganó.`,
-      lastMove,
-    };
+    return settlePlacement(
+      {
+        ...game,
+        players: nextPlayers,
+        dice,
+        awaitingMove: false,
+        movableTokenIds: [],
+        lastMove,
+      },
+      playerId,
+    );
   }
 
   const extraTurn =
@@ -468,9 +476,71 @@ function isBlocked(
   return false;
 }
 
-function passTurn(game: GameState, playerId: string): GameState {
+export function playerHasFinished(game: GameState, playerId: string): boolean {
+  return (game.placements ?? []).includes(playerId);
+}
+
+export function placeOf(game: GameState, playerId: string): number | null {
+  const index = (game.placements ?? []).indexOf(playerId);
+  return index >= 0 ? index + 1 : null;
+}
+
+function nextActivePlayer(game: GameState, playerId: string): PlayerState {
   const index = game.players.findIndex((player) => player.id === playerId);
-  const next = game.players[(index + 1) % game.players.length];
+  for (let step = 1; step <= game.players.length; step += 1) {
+    const candidate = game.players[(index + step) % game.players.length];
+    if (!playerHasFinished(game, candidate.id)) return candidate;
+  }
+  return game.players[(index + 1) % game.players.length];
+}
+
+function settlePlacement(game: GameState, playerId: string): GameState {
+  const player = game.players.find((entry) => entry.id === playerId);
+  const placements = [...(game.placements ?? [])];
+  if (!placements.includes(playerId)) placements.push(playerId);
+
+  const remaining = game.players.filter(
+    (entry) => !placements.includes(entry.id),
+  );
+  const place = placements.indexOf(playerId) + 1;
+  const placed: GameState = {
+    ...game,
+    placements,
+    awaitingMove: false,
+    movableTokenIds: [],
+    consecutiveSixes: 0,
+    lastAction:
+      place === 1
+        ? `${player?.name ?? "Alguien"} llevó sus 4 fichas a la meta y queda 1°.`
+        : `${player?.name ?? "Alguien"} llevó sus 4 fichas a la meta y queda ${place}°.`,
+  };
+
+  if (remaining.length <= 1) {
+    const finalPlacements =
+      remaining.length === 1 ? [...placements, remaining[0].id] : placements;
+    const winnerId = finalPlacements[0] ?? playerId;
+    const last = remaining[0];
+    return {
+      ...placed,
+      placements: finalPlacements,
+      winnerId,
+      lastAction: last
+        ? `${placed.lastAction} ${last.name} queda ${finalPlacements.length}°.`
+        : placed.lastAction,
+    };
+  }
+
+  return passTurn(
+    {
+      ...placed,
+      lastAction: `${placed.lastAction} Sigue la partida.`,
+    },
+    playerId,
+  );
+}
+
+function passTurn(game: GameState, playerId: string): GameState {
+  const next = nextActivePlayer(game, playerId);
   return {
     ...game,
     currentPlayerId: next.id,
@@ -508,6 +578,7 @@ export function canUseTokenSwap(
     return false;
   }
   if (game.currentPlayerId !== playerId) return false;
+  if (playerHasFinished(game, playerId)) return false;
   if (game.swapUsed?.[playerId]) return false;
   return hasTokenOnStar(game, playerId);
 }
@@ -545,12 +616,24 @@ function swapProgress(
   });
 }
 
-function rotateProgressRight(players: PlayerState[]): PlayerState[] {
-  const snapshot = players.map((player) =>
+function rotateProgressRight(
+  players: PlayerState[],
+  placements: string[],
+): PlayerState[] {
+  const active = players.filter((player) => !placements.includes(player.id));
+  if (active.length < 2) return players;
+  const snapshot = active.map((player) =>
     player.tokens.map((token) => token.progress),
   );
-  return players.map((player, index) => {
-    const incoming = snapshot[(index - 1 + players.length) % players.length];
+  const incomingById = Object.fromEntries(
+    active.map((player, index) => [
+      player.id,
+      snapshot[(index - 1 + active.length) % active.length],
+    ]),
+  );
+  return players.map((player) => {
+    const incoming = incomingById[player.id];
+    if (!incoming) return player;
     return {
       ...player,
       tokens: player.tokens.map((token, tokenIndex) => ({
@@ -576,6 +659,9 @@ export function applyTokenSwap(
   }
   if (game.currentPlayerId !== playerId) {
     throw new Error("No es tu turno.");
+  }
+  if (playerHasFinished(game, playerId)) {
+    throw new Error("Ya terminaste la partida.");
   }
   if (game.awaitingMove) {
     throw new Error("Primero tenés que mover una ficha.");
@@ -603,12 +689,12 @@ export function applyTokenSwap(
   let action = "";
 
   if (mode === "rotate") {
-    nextPlayers = rotateProgressRight(game.players);
+    nextPlayers = rotateProgressRight(game.players, game.placements ?? []);
     action = `${player.name} hizo la vuelta del cambiazo.`;
   } else {
     const rivalId = String(targetId ?? "");
     const rival = game.players.find((entry) => entry.id === rivalId);
-    if (!rival || rival.id === playerId) {
+    if (!rival || rival.id === playerId || playerHasFinished(game, rival.id)) {
       throw new Error("Elegí a un rival para el cambiazo.");
     }
     nextPlayers = swapProgress(game.players, playerId, rival.id);
@@ -616,8 +702,10 @@ export function applyTokenSwap(
     action = `${player.name} hizo el cambiazo con ${rival.name}.`;
   }
 
-  const winner = nextPlayers.find((entry) =>
-    entry.tokens.every((token) => token.progress === FINISH_PROGRESS),
+  const newlyFinished = nextPlayers.find(
+    (entry) =>
+      !playerHasFinished(game, entry.id) &&
+      entry.tokens.every((token) => token.progress === FINISH_PROGRESS),
   );
 
   const swapped: GameState = {
@@ -635,13 +723,12 @@ export function applyTokenSwap(
       targetId: resolvedTarget,
       at: Date.now(),
     },
-    lastAction: winner
-      ? `${action} ${winner.name} llevó sus 4 fichas a la meta y ganó.`
-      : action,
-    winnerId: winner?.id ?? null,
+    lastAction: action,
   };
 
-  if (winner) return swapped;
+  if (newlyFinished) {
+    return settlePlacement(swapped, newlyFinished.id);
+  }
   return passTurn(swapped, playerId);
 }
 

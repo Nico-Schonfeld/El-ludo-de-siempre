@@ -86,6 +86,7 @@ export function PlayerSeat({
   onOpenSwap,
   rollDeadline = null,
   themeId,
+  place = null,
 }: {
   player: PlayerState | null;
   youId: string;
@@ -105,6 +106,7 @@ export function PlayerSeat({
   onOpenSwap?: () => void;
   rollDeadline?: number | null;
   themeId?: string;
+  place?: number | null;
 }) {
   if (!player) {
     return (
@@ -187,6 +189,9 @@ export function PlayerSeat({
           {player.name}
           {player.id === youId ? " · vos" : player.isBot ? " · bot" : ""}
         </p>
+        {place ? (
+          <p className="text-[10px] font-black text-[#ffd36a]">{place}°</p>
+        ) : null}
         {player.connected || player.isBot ? null : (
           <p className="text-[10px] text-white/70">reconectando</p>
         )}

@@ -105,6 +105,7 @@ export type GameState = {
   consecutiveSixes: number;
   awaitingMove: boolean;
   winnerId: string | null;
+  placements: string[];
   lastAction: string;
   movableTokenIds: number[];
   lastMove: LastMove | null;

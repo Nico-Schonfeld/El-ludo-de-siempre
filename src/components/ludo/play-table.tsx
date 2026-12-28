@@ -18,7 +18,7 @@ import { ScorePlaque } from "@/components/ludo/score-plaque";
 import { WinModal } from "@/components/ludo/win-modal";
 import { Button } from "@/components/ui/button";
 import { EMOJI_STREAK_MIN } from "@/lib/ludo/chat";
-import { canUseTokenSwap } from "@/lib/ludo/engine";
+import { canUseTokenSwap, placeOf } from "@/lib/ludo/engine";
 import { getTheme } from "@/lib/ludo/themes";
 import { isHolding } from "@/lib/ludo/turn-clock";
 import type {
@@ -301,6 +301,9 @@ export function PlayTable({
   const others = currentGame.players.filter((player) => player.id !== youId);
   const yourTurn = currentGame.currentPlayerId === youId;
   const winner = currentGame.players.find((player) => player.id === currentGame.winnerId);
+  const ranking = (currentGame.placements ?? [])
+    .map((playerId) => currentGame.players.find((player) => player.id === playerId))
+    .filter((player): player is PlayerState => Boolean(player));
   const ritual = currentGame.luckRitual;
   const ritualBusy = Boolean(ritual);
   const holding = isHolding(currentGame, now) || currentGame.pendingPass;
@@ -329,19 +332,21 @@ export function PlayTable({
     : null;
   const theme = getTheme(room.boardTheme);
   const hint =
-    holding
-      ? "Miren la jugada..."
-      : yourTurn && currentGame.awaitingMove && !animating
-        ? "Tocá la ficha marcada para mover"
-        : ritual?.status === "waiting" && ritual.playerId === youId
-          ? "Esperando que soplen..."
-          : current && !yourTurn
-            ? `Turno de ${current.name}`
-            : yourTurn && canSwap
-            ? "Estás en una estrella: podés hacer el cambiazo"
-            : yourTurn
-              ? "¡Te toca tirar!"
-              : null;
+    currentGame.winnerId
+      ? null
+      : holding
+        ? "Miren la jugada..."
+        : yourTurn && currentGame.awaitingMove && !animating
+          ? "Tocá la ficha marcada para mover"
+          : ritual?.status === "waiting" && ritual.playerId === youId
+            ? "Esperando que soplen..."
+            : current && !yourTurn
+              ? `Turno de ${current.name}`
+              : yourTurn && canSwap
+              ? "Estás en una estrella: podés hacer el cambiazo"
+              : yourTurn
+                ? "¡Te toca tirar!"
+                : null;
 
   async function handleRoll() {
     await unlockAudio();
@@ -390,6 +395,7 @@ export function PlayTable({
             : null
         }
         themeId={theme.id}
+        place={player ? placeOf(currentGame, player.id) : null}
       />
     );
   }
@@ -448,7 +454,11 @@ export function PlayTable({
             {room.mode === "bot" ? "Vs Bot" : `Sala ${room.code}`}
           </p>
           <p className="min-w-0 flex-1 truncate text-[12px] font-black text-[#ffd36a] sm:text-sm">
-            {winner ? `Ganó ${winner.name}` : currentGame.lastAction}
+            {winner
+              ? ranking.length > 2
+                ? `Top: ${ranking.map((player, index) => `${index + 1}° ${player.name}`).join(" · ")}`
+                : `Ganó ${winner.name}`
+              : currentGame.lastAction}
           </p>
           <Button
             type="button"
@@ -540,7 +550,7 @@ export function PlayTable({
           </p>
         ) : null}
 
-        {!yourTurn && room.phase === "playing" ? (
+        {!yourTurn && room.phase === "playing" && !currentGame.winnerId ? (
           <p className="sr-only">Turno de {current?.name}</p>
         ) : null}
       </div>
@@ -559,7 +569,11 @@ export function PlayTable({
 
       {swapOpen && canSwap ? (
         <CambiazoModal
-          rivals={currentGame.players.filter((player) => player.id !== youId)}
+          rivals={currentGame.players.filter(
+            (player) =>
+              player.id !== youId &&
+              !(currentGame.placements ?? []).includes(player.id),
+          )}
           canRotate={currentGame.players.length > 2}
           onSwap={(targetId) => {
             setSwapOpen(false);
@@ -588,6 +602,7 @@ export function PlayTable({
       {showWin && winner ? (
         <WinModal
           winner={winner}
+          ranking={ranking.length > 0 ? ranking : [winner]}
           youAreHost={youAreHost}
           againLabel={room.mode === "bot" ? "Jugar de nuevo" : "Volver a la sala"}
           onAgain={onAgain}

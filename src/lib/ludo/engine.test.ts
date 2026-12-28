@@ -7,6 +7,7 @@ import {
   applyTokenSwap,
   canUseTokenSwap,
   createGame,
+  placeOf,
   findCaptureThreats,
   resolveDice,
   settlePendingPass,
@@ -81,6 +82,90 @@ describe("ludo engine", () => {
     const exact = applyRoll(game, "a", 2, DEFAULT_RULES);
     const finished = applyMove(exact, "a", 0, DEFAULT_RULES);
     assert.equal(finished.players[0].tokens[0].progress, 56);
+  });
+
+  it("ends a 2 player match when one player finishes all four tokens", () => {
+    const game = createGame([player("a", "green"), player("b", "blue")]);
+    game.players[0].tokens = game.players[0].tokens.map((token, index) => ({
+      ...token,
+      progress: index === 0 ? 54 : 56,
+    }));
+    const exact = applyRoll(game, "a", 2, DEFAULT_RULES);
+    const done = applyMove(exact, "a", 0, DEFAULT_RULES);
+    assert.equal(done.winnerId, "a");
+    assert.deepEqual(done.placements, ["a", "b"]);
+  });
+
+  it("keeps a 3 player match going after the first finish", () => {
+    const game = createGame([
+      player("a", "green"),
+      player("b", "yellow"),
+      player("c", "blue"),
+    ]);
+    game.players[0].tokens = game.players[0].tokens.map((token, index) => ({
+      ...token,
+      progress: index === 0 ? 54 : 56,
+    }));
+    const rolled = applyRoll(game, "a", 2, DEFAULT_RULES);
+    const placed = applyMove(rolled, "a", 0, DEFAULT_RULES);
+    assert.equal(placed.winnerId, null);
+    assert.deepEqual(placed.placements, ["a"]);
+    assert.equal(placeOf(placed, "a"), 1);
+    assert.equal(placed.currentPlayerId, "b");
+
+    placed.players[1].tokens = placed.players[1].tokens.map((token, index) => ({
+      ...token,
+      progress: index === 0 ? 54 : 56,
+    }));
+    const secondRoll = applyRoll(placed, "b", 2, DEFAULT_RULES);
+    const done = applyMove(secondRoll, "b", 0, DEFAULT_RULES);
+    assert.equal(done.winnerId, "a");
+    assert.deepEqual(done.placements, ["a", "b", "c"]);
+  });
+
+  it("keeps a 4 player match going until the last two remain", () => {
+    const game = createGame([
+      player("a", "green"),
+      player("b", "yellow"),
+      player("c", "blue"),
+      player("d", "red"),
+    ]);
+    const finish = (state: typeof game, playerId: string) => {
+      const seat = state.players.find((entry) => entry.id === playerId)!;
+      seat.tokens = seat.tokens.map((token, index) => ({
+        ...token,
+        progress: index === 0 ? 54 : 56,
+      }));
+      const rolled = applyRoll(state, playerId, 2, DEFAULT_RULES);
+      return applyMove(rolled, playerId, 0, DEFAULT_RULES);
+    };
+
+    const first = finish(game, "a");
+    assert.equal(first.winnerId, null);
+    assert.deepEqual(first.placements, ["a"]);
+    assert.equal(first.currentPlayerId, "b");
+
+    const second = finish(first, "b");
+    assert.equal(second.winnerId, null);
+    assert.deepEqual(second.placements, ["a", "b"]);
+    assert.equal(second.currentPlayerId, "c");
+
+    const done = finish(second, "c");
+    assert.equal(done.winnerId, "a");
+    assert.deepEqual(done.placements, ["a", "b", "c", "d"]);
+  });
+
+  it("skips a finished player when passing the turn", () => {
+    const game = createGame([
+      player("a", "green"),
+      player("b", "yellow"),
+      player("c", "blue"),
+    ]);
+    game.placements = ["b"];
+    game.players[0].tokens[0].progress = 4;
+    const rolled = applyRoll(game, "a", 1, DEFAULT_RULES);
+    const moved = applyMove(rolled, "a", 0, DEFAULT_RULES);
+    assert.equal(moved.currentPlayerId, "c");
   });
 
   it("captures a rival on a normal square", () => {
